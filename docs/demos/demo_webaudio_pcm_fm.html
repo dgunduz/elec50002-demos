@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ELEC50002 Lecture 7 — Live PCM Quantizer, μ-Law Compander &amp; FM Explorer</title>
+<title>ELEC50002 Lecture 7 — Live PCM Quantizer, A-Law / μ-Law Compander &amp; FM Explorer</title>
 <style>
   :root {
     --navy: #002147;
@@ -244,13 +244,13 @@
 <header>
   <div>
     <h1>ELEC50002 Communications — Lecture 7 Interactive Lab</h1>
-    <div class="sub">FM Threshold &amp; Carson's Rule Explorer &nbsp;|&nbsp; Real-Time WebAudio PCM Quantizer, Aliasing &amp; &mu;-Law Compander</div>
+    <div class="sub">FM Threshold &amp; Carson's Rule Explorer &nbsp;|&nbsp; Real-Time WebAudio PCM Quantizer, Aliasing &amp; A-Law / &mu;-Law Compander</div>
   </div>
   <div class="badge">Imperial College London &bull; Offline HTML5 + WebAudio</div>
 </header>
 
 <div class="tabs">
-  <button class="tab-btn active" data-tab="pcm">1. Live Audio PCM Quantizer &amp; &mu;-Law Compander</button>
+  <button class="tab-btn active" data-tab="pcm">1. Live Audio PCM Quantizer &amp; A-Law / &mu;-Law Compander</button>
   <button class="tab-btn" data-tab="fm">2. FM Modulation, Carson's Rule &amp; Click-Noise Threshold</button>
 </div>
 
@@ -277,9 +277,9 @@
         </div>
 
         <div class="preset-row">
-          <button class="preset-btn" data-preset="telephone">Telephone (8b, 8 kHz, &mu;-law)</button>
+          <button class="preset-btn" data-preset="telephone">Telephone (8b, 8 kHz, A-Law)</button>
           <button class="preset-btn" data-preset="quiet-fail">Quiet Speech (4b Uniform)</button>
-          <button class="preset-btn" data-preset="quiet-rescue">Quiet Speech (4b &mu;-Law)</button>
+          <button class="preset-btn" data-preset="quiet-rescue">Quiet Speech (4b A-Law)</button>
           <button class="preset-btn" data-preset="alias">Aliasing Demo (2 kHz)</button>
         </div>
 
@@ -298,12 +298,13 @@
           <input type="range" id="slGain" min="0.04" max="1.25" step="0.01" value="0.35">
         </div>
 
-        <div class="toggle-row">
-          <span>&mu;-Law Companding (&mu; = 255)</span>
-          <label class="switch">
-            <input type="checkbox" id="chkMuLaw">
-            <span class="slider"></span>
-          </label>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Companding Law</span><span class="ctrl-val" id="valComp">Uniform (Off)</span></div>
+          <select id="compMode">
+            <option value="off">Uniform (No Companding)</option>
+            <option value="alaw">A-Law (UK / Europe, A = 87.6)</option>
+            <option value="mulaw">&mu;-Law (US / Japan, &mu; = 255)</option>
+          </select>
         </div>
 
         <div class="metrics-grid">
@@ -326,7 +327,7 @@
         </div>
 
         <div id="pcmStatus" class="callout">
-          <strong>Classroom experiment:</strong> Click <em>Start Live Audio</em>, lower Input Signal Level to ~0.10 at 4 bits, and toggle <strong>&mu;-Law Companding</strong> on and off to hear quiet-speech granulation vanish!
+          <strong>Classroom experiment:</strong> Click <em>Start Live Audio</em>, lower Input Signal Level to ~0.10 at 4 bits, and switch <strong>Companding Law</strong> to <strong>A-Law (UK/Europe)</strong> or <strong>&mu;-Law</strong> to hear quiet-speech granulation vanish!
         </div>
       </div>
 
@@ -353,10 +354,10 @@
             </div>
           </div>
           <div class="card">
-            <h2>SQNR vs. Input Level (Uniform vs. &mu;-Law)</h2>
+            <h2 id="sqnrCurveTitle">SQNR vs. Input Level (Uniform vs. A-Law)</h2>
             <canvas id="cvSqnrCurve" height="250"></canvas>
             <div class="legend">
-              <span><i class="swatch" style="background:#02893B"></i>&mu;-Law (&mu;=255)</span>
+              <span><i class="swatch" style="background:#02893B"></i><span id="legComp">A-Law (A=87.6)</span></span>
               <span><i class="swatch" style="background:#DD2501"></i>Uniform Quantizer</span>
               <span><i class="swatch" style="background:#002147"></i>Current Operating Point</span>
             </div>
@@ -495,6 +496,19 @@
   }
 
   // ===== PCM Math & Audio Engine =====
+  const ALAW_A = 87.6;
+  const ALAW_DEN = 1 + Math.log(ALAW_A);
+  function aCompress(x) {
+    const ax = Math.min(1, Math.abs(x));
+    const mag = (ax < 1 / ALAW_A) ? (ALAW_A * ax) / ALAW_DEN : (1 + Math.log(ALAW_A * ax)) / ALAW_DEN;
+    return Math.sign(x) * mag;
+  }
+  function aExpand(y) {
+    const ay = Math.min(1, Math.abs(y));
+    const thresh = 1 / ALAW_DEN;
+    const mag = (ay < thresh) ? (ay * ALAW_DEN) / ALAW_A : Math.exp(ay * ALAW_DEN - 1) / ALAW_A;
+    return Math.sign(y) * mag;
+  }
   const MU = 255;
   function muCompress(x) {
     const ax = Math.min(1, Math.abs(x));
@@ -504,24 +518,28 @@
     const ay = Math.min(1, Math.abs(y));
     return Math.sign(y) * ((Math.pow(1 + MU, ay) - 1) / MU);
   }
-  function quantizeSample(x, bits, useMu) {
+  function quantizeSample(x, bits, mode) {
     const clipped = Math.max(-1, Math.min(1, x));
     const L = Math.pow(2, bits);
     const delta = 2.0 / L;
-    let z = useMu ? muCompress(clipped) : clipped;
+    let z = clipped;
+    if (mode === 'alaw') z = aCompress(clipped);
+    else if (mode === 'mulaw') z = muCompress(clipped);
     // Mid-riser uniform quantizer on [-1, 1]
     let idx = Math.floor((z + 1.0) / delta);
     if (idx >= L) idx = L - 1;
     if (idx < 0) idx = 0;
     const zq = -1.0 + (idx + 0.5) * delta;
-    return useMu ? muExpand(zq) : zq;
+    if (mode === 'alaw') return aExpand(zq);
+    if (mode === 'mulaw') return muExpand(zq);
+    return zq;
   }
 
   // Controls for Tab 1
   const slBits = document.getElementById('slBits');
   const slFs = document.getElementById('slFs');
   const slGain = document.getElementById('slGain');
-  const chkMuLaw = document.getElementById('chkMuLaw');
+  const compMode = document.getElementById('compMode');
   const pcmSource = document.getElementById('pcmSource');
   const btnAudioToggle = document.getElementById('btnAudioToggle');
   const btnListenMode = document.getElementById('btnListenMode');
@@ -603,7 +621,7 @@
         const bits = parseInt(slBits.value, 10);
         const targetFs = parseFloat(slFs.value);
         const gain = parseFloat(slGain.value);
-        const useMu = chkMuLaw.checked;
+        const mode = compMode.value;
         const src = pcmSource.value;
         const decRatio = Math.max(1, sr / targetFs);
 
@@ -614,7 +632,7 @@
           holdCounter += 1;
           if (holdCounter >= decRatio) {
             holdCounter -= decRatio;
-            heldSample = quantizeSample(x, bits, useMu);
+            heldSample = quantizeSample(x, bits, mode);
           }
           const q = heldSample;
           outBuf[i] = 0.28 * (listenOriginal ? Math.max(-1, Math.min(1, x)) : q);
@@ -654,15 +672,16 @@
     btn.addEventListener('click', () => {
       const p = btn.dataset.preset;
       if (p === 'telephone') {
-        slBits.value = 8; slFs.value = 8000; slGain.value = 0.45; chkMuLaw.checked = true; pcmSource.value = 'speech';
+        slBits.value = 8; slFs.value = 8000; slGain.value = 0.45; compMode.value = 'alaw'; pcmSource.value = 'speech';
       } else if (p === 'quiet-fail') {
-        slBits.value = 4; slFs.value = 8000; slGain.value = 0.12; chkMuLaw.checked = false; pcmSource.value = 'speech';
+        slBits.value = 4; slFs.value = 8000; slGain.value = 0.12; compMode.value = 'off'; pcmSource.value = 'speech';
       } else if (p === 'quiet-rescue') {
-        slBits.value = 4; slFs.value = 8000; slGain.value = 0.12; chkMuLaw.checked = true; pcmSource.value = 'speech';
+        slBits.value = 4; slFs.value = 8000; slGain.value = 0.12; compMode.value = 'alaw'; pcmSource.value = 'speech';
       } else if (p === 'alias') {
-        slBits.value = 8; slFs.value = 2000; slGain.value = 0.75; chkMuLaw.checked = false; pcmSource.value = 'chirp';
+        slBits.value = 8; slFs.value = 2000; slGain.value = 0.75; compMode.value = 'off'; pcmSource.value = 'chirp';
       }
       updatePcmReadouts();
+      drawPcmPanels();
     });
   });
 
@@ -670,15 +689,22 @@
     const bits = parseInt(slBits.value, 10);
     const fs = parseFloat(slFs.value);
     const gain = parseFloat(slGain.value);
-    const useMu = chkMuLaw.checked;
+    const mode = compMode.value;
+    const isComp = mode !== 'off';
     const L = Math.pow(2, bits);
     const dbfs = 20 * Math.log10(Math.max(1e-4, gain));
     document.getElementById('valBits').textContent = bits + (bits === 1 ? ' bit (2 levels)' : ' bits (' + L + ' levels)');
     document.getElementById('valFs').textContent = (fs / 1000).toFixed(1) + ' kHz';
     document.getElementById('valGain').textContent = gain.toFixed(2) + ' (' + dbfs.toFixed(1) + ' dBFS)';
+    document.getElementById('valComp').textContent = mode === 'alaw' ? 'A-Law (A = 87.6)' : (mode === 'mulaw' ? '\u03BC-Law (\u03BC = 255)' : 'Uniform (Off)');
     document.getElementById('mTheory').textContent = (6.02 * bits + 1.76).toFixed(1) + ' dB';
     document.getElementById('mRate').textContent = ((bits * fs) / 1000).toFixed(1) + ' kbps';
     document.getElementById('mNyquist').textContent = (fs / 2000).toFixed(2) + ' kHz';
+    const refMode = mode === 'mulaw' ? 'mulaw' : 'alaw';
+    document.getElementById('sqnrCurveTitle').textContent = refMode === 'mulaw'
+      ? 'SQNR vs. Input Level (Uniform vs. \u03BC-Law)'
+      : 'SQNR vs. Input Level (Uniform vs. A-Law)';
+    document.getElementById('legComp').textContent = refMode === 'mulaw' ? '\u03BC-Law (\u03BC=255)' : 'A-Law (A=87.6)';
 
     // Compute analytical/empirical SQNR for current operating point
     let sigPow = 0, errPow = 0;
@@ -689,7 +715,7 @@
       const t = i / 12000;
       const x = synthSignalAt(t, src, gain);
       if (Math.abs(x) > 1.0) clipped = true;
-      const q = quantizeSample(x, bits, useMu);
+      const q = quantizeSample(x, bits, mode);
       sigPow += x * x;
       errPow += (q - x) * (q - x);
     }
@@ -708,16 +734,18 @@
       clipBadge.style.color = '#D97706';
       st.className = 'callout warn';
       st.innerHTML = '<strong>Nyquist violation (f<sub>s</sub>/2 = ' + (fs/2000).toFixed(2) + ' kHz):</strong> Spectral replicas overlap and fold high frequencies down into audible metallic artifacts!';
-    } else if (gain < 0.22 && !useMu && bits <= 6) {
+    } else if (gain < 0.22 && !isComp && bits <= 6) {
       clipBadge.textContent = 'Low-Level SQNR Loss';
       clipBadge.style.color = '#DD2501';
       st.className = 'callout warn';
-      st.innerHTML = '<strong>Quiet-signal penalty:</strong> Uniform step size &Delta; wastes most levels on unused amplitude range. Toggle <strong>&mu;-Law Companding</strong> to recover +10 to +20 dB SQNR!';
-    } else if (useMu && gain < 0.35) {
-      clipBadge.textContent = '\u03BC-Law Protected';
+      st.innerHTML = '<strong>Quiet-signal penalty:</strong> Uniform step size &Delta; wastes most levels on unused amplitude range. Switch to <strong>A-Law (UK/Europe)</strong> or <strong>&mu;-Law</strong> to recover +10 to +20 dB SQNR!';
+    } else if (isComp && gain < 0.35) {
+      clipBadge.textContent = mode === 'alaw' ? 'A-Law Protected' : '\u03BC-Law Protected';
       clipBadge.style.color = '#02893B';
       st.className = 'callout good';
-      st.innerHTML = '<strong>Companding active (&mu;=255):</strong> Finer quantization steps near zero keep SQNR nearly flat across a 30+ dB dynamic range (ITU-T G.711 standard).';
+      st.innerHTML = mode === 'alaw'
+        ? '<strong>A-Law companding active (A=87.6, UK/Europe):</strong> Finer quantization steps near zero keep SQNR nearly flat across a 30+ dB dynamic range (ITU-T G.711 standard).'
+        : '<strong>&mu;-Law companding active (&mu;=255, US/Japan):</strong> Finer quantization steps near zero keep SQNR nearly flat across a 30+ dB dynamic range (ITU-T G.711 standard).';
     } else {
       clipBadge.textContent = 'Nominal Range';
       clipBadge.style.color = '#02893B';
@@ -726,10 +754,14 @@
     }
   }
 
-  [slBits, slFs, slGain, chkMuLaw, pcmSource].forEach(el => el.addEventListener('input', () => {
+  [slBits, slFs, slGain, compMode, pcmSource].forEach(el => el.addEventListener('input', () => {
     updatePcmReadouts();
     drawPcmPanels();
   }));
+  compMode.addEventListener('change', () => {
+    updatePcmReadouts();
+    drawPcmPanels();
+  });
 
   function drawPcmPanels() {
     // 1. Waveform canvas
@@ -753,7 +785,7 @@
     const bits = parseInt(slBits.value, 10);
     const fs = parseFloat(slFs.value);
     const gain = parseFloat(slGain.value);
-    const useMu = chkMuLaw.checked;
+    const mode = compMode.value;
     const src = pcmSource.value === 'mic' ? 'speech' : pcmSource.value;
 
     const N = 320;
@@ -776,7 +808,7 @@
         const t = tNow + i * dt;
         const x = synthSignalAt(t, src, gain);
         if (i * dt >= nextSampleT) {
-          qHold = quantizeSample(x, bits, useMu);
+          qHold = quantizeSample(x, bits, mode);
           nextSampleT += samplePeriod;
         }
         origArr[i] = x;
@@ -857,7 +889,7 @@
     const steps = 400;
     for (let i = 0; i <= steps; i++) {
       const xv = -1 + (2 * i) / steps;
-      const yv = quantizeSample(xv, bits, useMu);
+      const yv = quantizeSample(xv, bits, mode);
       if (i === 0) qx.moveTo(mapX(xv), mapY(yv));
       else qx.lineTo(mapX(xv), mapY(yv));
     }
@@ -865,9 +897,11 @@
 
     qx.fillStyle = '#475569'; qx.font = '11px sans-serif'; qx.textAlign = 'center';
     qx.fillText('Input x (normalized to \u00B11)', QW / 2, QH - 8);
-    qx.fillText(useMu ? '\u03BC-Law Non-Uniform Levels' : 'Uniform Step \u0394 = ' + (2 / Math.pow(2, bits)).toFixed(3), QW / 2, 16);
+    const qLabel = mode === 'alaw' ? 'A-Law Non-Uniform Levels (A = 87.6)'
+      : (mode === 'mulaw' ? '\u03BC-Law Non-Uniform Levels (\u03BC = 255)' : 'Uniform Step \u0394 = ' + (2 / Math.pow(2, bits)).toFixed(3));
+    qx.fillText(qLabel, QW / 2, 16);
 
-    // 3. SQNR vs Input Level Curve (Uniform vs mu-Law)
+    // 3. SQNR vs Input Level Curve (Uniform vs A-Law / mu-Law)
     const sInfo = setupCanvas(document.getElementById('cvSqnrCurve'));
     const sx = sInfo.ctx, SW = sInfo.w, SH = sInfo.h;
     sx.clearRect(0, 0, SW, SH);
@@ -893,12 +927,12 @@
       sx.fillText(db + ' dB', x, SH - 10);
     });
 
-    function evalSineSqnr(amp, b, muOn) {
+    function evalSineSqnr(amp, b, compM) {
       let sp = 0, ep = 0;
       const M = 240;
       for (let k = 0; k < M; k++) {
         const v = amp * Math.sin((2 * Math.PI * k) / M + 0.13);
-        const q = quantizeSample(v, b, muOn);
+        const q = quantizeSample(v, b, compM);
         sp += v * v;
         ep += (q - v) * (q - v);
       }
@@ -910,24 +944,25 @@
     sx.beginPath();
     for (let db = minDbIn; db <= maxDbIn; db += 1.5) {
       const amp = Math.pow(10, db / 20);
-      const sq = evalSineSqnr(amp, bits, false);
+      const sq = evalSineSqnr(amp, bits, 'off');
       if (db === minDbIn) sx.moveTo(xMap(db), yMap(sq)); else sx.lineTo(xMap(db), yMap(sq));
     }
     sx.stroke();
 
-    // mu-Law curve
+    // Companded curve (A-Law by default, or mu-Law when selected)
+    const refMode = mode === 'mulaw' ? 'mulaw' : 'alaw';
     sx.strokeStyle = '#02893B'; sx.lineWidth = 2.4;
     sx.beginPath();
     for (let db = minDbIn; db <= maxDbIn; db += 1.5) {
       const amp = Math.pow(10, db / 20);
-      const sq = evalSineSqnr(amp, bits, true);
+      const sq = evalSineSqnr(amp, bits, refMode);
       if (db === minDbIn) sx.moveTo(xMap(db), yMap(sq)); else sx.lineTo(xMap(db), yMap(sq));
     }
     sx.stroke();
 
     // Operating point dot
     const curDb = Math.max(minDbIn, Math.min(0, 20 * Math.log10(Math.max(1e-4, gain))));
-    const curSq = evalSineSqnr(Math.min(1, gain), bits, useMu);
+    const curSq = evalSineSqnr(Math.min(1, gain), bits, mode);
     sx.fillStyle = '#002147';
     sx.beginPath(); sx.arc(xMap(curDb), yMap(curSq), 5.5, 0, 2 * Math.PI); sx.fill();
     sx.strokeStyle = '#FFFFFF'; sx.lineWidth = 2; sx.stroke();
