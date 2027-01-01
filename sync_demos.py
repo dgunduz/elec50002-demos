@@ -103,6 +103,7 @@ def build_index_html(cfg: dict) -> str:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow, noarchive">
 <title>{html.escape(cfg["course_code"])}: {html.escape(cfg["course_title"])} — Interactive Visualizers | {html.escape(cfg["institution"])}</title>
 <style>
   :root {{
@@ -541,9 +542,11 @@ def main() -> int:
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
     DEMOS_OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Ensure .nojekyll exists for GitHub Pages
+    # Ensure .nojekyll and robots.txt (low-visibility: discourage search indexing)
     (DOCS_DIR / ".nojekyll").write_text("", encoding="utf-8")
+    (DOCS_DIR / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
 
+    noindex_tag = '<meta name="robots" content="noindex, nofollow, noarchive">'
     expected_files: set[str] = set()
     all_warnings: list[str] = []
 
@@ -554,8 +557,14 @@ def main() -> int:
             return 1
         content = src.read_text(encoding="utf-8")
         all_warnings.extend(validate_demo_html(src, content))
+        # Inject noindex meta tag into published copy only (source files stay untouched)
+        if 'name="robots"' not in content:
+            if "<head>" in content:
+                content = content.replace("<head>", f"<head>\n{noindex_tag}", 1)
+            elif "<HEAD>" in content:
+                content = content.replace("<HEAD>", f"<HEAD>\n{noindex_tag}", 1)
         dst = DEMOS_OUT_DIR / d["filename"]
-        shutil.copy2(src, dst)
+        dst.write_text(content, encoding="utf-8")
         expected_files.add(d["filename"])
 
     # Remove stale demo HTML files no longer in config
