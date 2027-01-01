@@ -44,6 +44,15 @@
   .note { background: #FFFBEB; border-left: 4px solid var(--amber); padding: 9px 11px; border-radius: 5px; font-size: 0.79rem; color: #78350F; margin-top: 12px; }
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.74rem; color: var(--muted); margin-top: 6px; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .formula-box { background: var(--ice); border: 1px solid #BFDBFE; border-left: 4px solid var(--blue); border-radius: 6px; padding: 9px 11px; margin: 10px 0 14px; font-size: 0.77rem; line-height: 1.55; color: var(--slate); }
+  .formula-box .f-head { font-size: 0.71rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--navy); margin-bottom: 4px; }
+  .formula-box .eq { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.75rem; margin: 2px 0; }
+  .formula-box .eq-i { color: var(--blue); font-weight: 600; }
+  .formula-box .eq-q { color: var(--coral); font-weight: 600; }
+  .formula-box .eq-u { color: var(--navy); }
+  .formula-box .eq-c { color: #0369A1; }
+  .formula-box .f-meta { font-size: 0.71rem; color: var(--muted); margin-top: 4px; }
+  .iq-eq-strip { font-size: 0.74rem; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 5px 9px; margin-bottom: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 </style>
 </head>
 <body>
@@ -73,6 +82,8 @@
         <small>Asymmetric 2D trajectory in I–Q plane</small>
       </button>
     </div>
+
+    <div class="formula-box" id="formula_box" aria-live="polite"></div>
 
     <h2>2. Upconversion &amp; Rx Phase Error</h2>
     <div class="control">
@@ -116,7 +127,8 @@
 
     <div class="card">
       <h2>Down-Converted I &amp; Q Waveforms (Effect of Phase Offset &phi;)</h2>
-      <canvas id="c_iq" height="215"></canvas>
+      <div class="iq-eq-strip" id="iq_eq_strip"></div>
+      <canvas id="c_iq" height="195"></canvas>
     </div>
 
     <div class="card">
@@ -186,6 +198,57 @@ function setupCanvas(id, h) {
   return { ctx, w, h };
 }
 
+function updateFormulas(fc, phiDeg, phi) {
+  const box = document.getElementById('formula_box');
+  const fcStr = fc.toFixed(2);
+  let html = '<div class="f-head">Explicit Baseband &amp; Passband Formulas</div>';
+  if (msgType === 'qpsk') {
+    html += `
+      <div class="eq eq-c">u&#771;(t) = u<sub>I</sub>(t) + j&thinsp;u<sub>Q</sub>(t)</div>
+      <div class="eq eq-i">u<sub>I</sub>(t) = 0.85 &Sigma;<sub>k=0</sub><sup>3</sup> a<sub>k</sub>&thinsp;p(t &minus; kT), &nbsp;a = (+1,&minus;1,&minus;1,+1)</div>
+      <div class="eq eq-q">u<sub>Q</sub>(t) = 0.85 &Sigma;<sub>k=0</sub><sup>3</sup> b<sub>k</sub>&thinsp;p(t &minus; kT), &nbsp;b = (+1,+1,&minus;1,&minus;1)</div>
+      <div class="eq eq-u">u(t) = u<sub>I</sub>(t)cos(2&pi;f<sub>c</sub>t) &minus; u<sub>Q</sub>(t)sin(2&pi;f<sub>c</sub>t)</div>
+      <div class="f-meta">Smooth unit pulse p(t), symbol duration T = 0.5 s, f<sub>c</sub> = ${fcStr} Hz.</div>`;
+  } else if (msgType === 'ssb') {
+    const fSum = (fc + 0.75).toFixed(2);
+    html += `
+      <div class="eq eq-c">u&#771;(t) = e<sup>+j2&pi;f<sub>m</sub>t</sup> = cos(2&pi;f<sub>m</sub>t) + j&thinsp;sin(2&pi;f<sub>m</sub>t)</div>
+      <div class="eq eq-i">u<sub>I</sub>(t) = cos(2&pi;f<sub>m</sub>t)</div>
+      <div class="eq eq-q">u<sub>Q</sub>(t) = sin(2&pi;f<sub>m</sub>t) &nbsp;(Hilbert transform of u<sub>I</sub>!)</div>
+      <div class="eq eq-u">u(t) = cos(2&pi;(f<sub>c</sub> + f<sub>m</sub>)t) &nbsp;at ${fSum} Hz only</div>
+      <div class="f-meta">Upper sideband only (f<sub>m</sub> = 0.75 Hz, f<sub>c</sub> = ${fcStr} Hz) &mdash; negative baseband cancels!</div>`;
+  } else if (msgType === 'dsb') {
+    html += `
+      <div class="eq eq-c">u&#771;(t) = cos(2&pi;f<sub>m</sub>t) &nbsp;(purely real)</div>
+      <div class="eq eq-i">u<sub>I</sub>(t) = cos(2&pi;f<sub>m</sub>t)</div>
+      <div class="eq eq-q">u<sub>Q</sub>(t) = 0</div>
+      <div class="eq eq-u">u(t) = cos(2&pi;f<sub>m</sub>t)&thinsp;cos(2&pi;f<sub>c</sub>t)</div>
+      <div class="f-meta">f<sub>m</sub> = 0.75 Hz, f<sub>c</sub> = ${fcStr} Hz (two sidebands at f<sub>c</sub> &plusmn; f<sub>m</sub>).</div>`;
+  } else {
+    html += `
+      <div class="eq eq-c">u&#771;(t) = u<sub>I</sub>(t) + j&thinsp;u<sub>Q</sub>(t), &nbsp;g(t) = e<sup>&minus;((t&minus;1)/0.42)&sup2;</sup></div>
+      <div class="eq eq-i">u<sub>I</sub>(t) = 1.05&thinsp;g(t)</div>
+      <div class="eq eq-q">u<sub>Q</sub>(t) = 0.75&thinsp;g(t)&thinsp;sin(2&pi;f<sub>q</sub>t)</div>
+      <div class="eq eq-u">u(t) = u<sub>I</sub>(t)cos(2&pi;f<sub>c</sub>t) &minus; u<sub>Q</sub>(t)sin(2&pi;f<sub>c</sub>t)</div>
+      <div class="f-meta">Gaussian envelope packet with f<sub>q</sub> = 1.1 Hz, f<sub>c</sub> = ${fcStr} Hz.</div>`;
+  }
+  box.innerHTML = html;
+
+  const strip = document.getElementById('iq_eq_strip');
+  const cosV = Math.cos(phi), sinV = Math.sin(phi);
+  const cStr = cosV.toFixed(2);
+  const cAbs = Math.abs(cosV).toFixed(2);
+  const cSign = cosV >= 0 ? '+' : '&minus;';
+  const sAbs = Math.abs(sinV).toFixed(2);
+  const sSign = sinV >= 0 ? '+' : '&minus;';
+  const sOpp = sinV >= 0 ? '&minus;' : '';
+  if (Math.abs(phiDeg) < 1) {
+    strip.innerHTML = `<span style="color:#003E74;font-weight:600;">u&#770;<sub>I</sub>(t) = u<sub>I</sub>(t)</span> &nbsp;|&nbsp; <span style="color:#C83E2B;font-weight:600;">u&#770;<sub>Q</sub>(t) = u<sub>Q</sub>(t)</span> &nbsp;(&phi; = 0&deg;, zero crosstalk)`;
+  } else {
+    strip.innerHTML = `<span style="color:#003E74;font-weight:600;">u&#770;<sub>I</sub> = ${cStr}u<sub>I</sub> ${sSign} ${sAbs}u<sub>Q</sub></span> &nbsp;|&nbsp; <span style="color:#C83E2B;font-weight:600;">u&#770;<sub>Q</sub> = ${sOpp}${sAbs}u<sub>I</sub> ${cSign} ${cAbs}u<sub>Q</sub></span>`;
+  }
+}
+
 function drawAll() {
   const fc = parseFloat(document.getElementById('fc').value);
   const phiDeg = parseFloat(document.getElementById('phi').value);
@@ -196,6 +259,8 @@ function drawAll() {
   document.getElementById('v_phi').textContent = phiDeg.toFixed(0) + '°';
   document.getElementById('v_t0').textContent = (tCursor * 2.0).toFixed(2) + ' s';
   document.getElementById('v_elev').textContent = Math.round(elev * 180 / Math.PI) + '°';
+
+  updateFormulas(fc, phiDeg, phi);
 
   const note = document.getElementById('phi_note');
   if (Math.abs(phiDeg) > 4) {
@@ -326,7 +391,7 @@ function draw3D(fc, elev) {
 }
 
 function drawIQ(phi) {
-  const { ctx, w, h } = setupCanvas('c_iq', 215);
+  const { ctx, w, h } = setupCanvas('c_iq', 195);
   const pad = { l: 38, r: 12, t: 16, b: 22 };
   const pw = w - pad.l - pad.r;
   const hHalf = (h - pad.t - pad.b - 16) / 2;
