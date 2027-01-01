@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 1 — Interactive dB &amp; Link Budget Explorer</title>
+<style>
+  :root {
+    --navy: #002147; --blue: #003E74; --cyan: #0091D4; --ice: #EFF6FF;
+    --bg: #F8FAFC; --slate: #1E293B; --muted: #64748B; --border: #CBD5E1;
+    --coral: #C83E2B; --teal: #0F766E; --amber: #B45309;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--slate); line-height: 1.45; }
+  header { background: var(--navy); color: #fff; padding: 14px 24px; border-bottom: 4px solid var(--cyan); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  header .brand { font-weight: 800; letter-spacing: 0.08em; font-size: 1.1rem; }
+  header .brand span { color: #7DD3FC; font-weight: 400; letter-spacing: 0; font-size: 0.9rem; margin-left: 10px; }
+  header .pill { background: var(--cyan); padding: 4px 10px; border-radius: 4px; font-size: 0.78rem; font-weight: 700; }
+  main { max-width: 1260px; margin: 18px auto; padding: 0 18px 28px; display: grid; grid-template-columns: 340px 1fr; gap: 18px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,33,71,0.06); }
+  h2 { font-size: 0.96rem; color: var(--navy); margin-bottom: 10px; border-bottom: 2px solid var(--ice); padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 14px; }
+  .preset-btn { border: 1px solid var(--border); background: var(--bg); color: var(--navy); padding: 7px 8px; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: all 0.15s; text-align: left; }
+  .preset-btn:hover, .preset-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .control { margin-bottom: 11px; }
+  .control label { display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600; margin-bottom: 3px; }
+  .control label > span:last-child { color: var(--cyan); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  sub, sup { line-height: 0; font-size: 0.72em; }
+  input[type=range] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  @media (max-width: 720px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+  .metric { background: var(--ice); border-left: 4px solid var(--blue); border-radius: 6px; padding: 10px 12px; }
+  .metric.warn { background: #FEF2F2; border-left-color: var(--coral); }
+  .metric.good { background: #F0FDFA; border-left-color: var(--teal); }
+  .metric .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+  .metric .val { font-size: 1.25rem; font-weight: 800; color: var(--navy); margin-top: 2px; font-family: ui-monospace, Menlo, monospace; }
+  .metric .sub { font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+  canvas { width: 100%; display: block; border-radius: 6px; background: #fff; }
+  .viz-stack { display: flex; flex-direction: column; gap: 16px; }
+  .note { background: #FFFBEB; border-left: 4px solid var(--amber); padding: 10px 12px; border-radius: 5px; font-size: 0.82rem; color: #78350F; margin-top: 10px; }
+  .mod-bar { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .mod-chip { padding: 4px 9px; border-radius: 14px; font-size: 0.75rem; font-weight: 700; border: 1px solid var(--border); color: var(--muted); background: var(--bg); }
+  .mod-chip.ok { background: #CCFBF1; color: var(--teal); border-color: var(--teal); }
+  .mod-chip.best { background: var(--navy); color: #fff; border-color: var(--navy); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">IMPERIAL <span>ELEC50002 Communications · Lecture 1</span></div>
+  <div class="pill">Interactive dB &amp; Link Budget Explorer</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Real-World Presets</h2>
+    <div class="presets">
+      <button class="preset-btn active" onclick="loadPreset('5g', this)">5G Urban Macro<br><small>3.5 GHz · 1 km</small></button>
+      <button class="preset-btn" onclick="loadPreset('wifi', this)">Wi-Fi 7 Home<br><small>5.8 GHz · 15 m</small></button>
+      <button class="preset-btn" onclick="loadPreset('starlink', this)">Starlink LEO<br><small>12 GHz · 550 km</small></button>
+      <button class="preset-btn" onclick="loadPreset('voyager', this)">Voyager 1 (DSN)<br><small>8.4 GHz · 24B km</small></button>
+    </div>
+
+    <h2>Link Parameters</h2>
+    <div class="control">
+      <label><span>Transmit Power P<sub>Tx</sub></span> <span id="v_ptx">+23.0 dBm</span></label>
+      <input type="range" id="ptx" min="0" max="55" step="0.5" value="23">
+    </div>
+    <div class="control">
+      <label><span>Total Antenna Gain G<sub>Tx</sub> + G<sub>Rx</sub></span> <span id="v_gain">+15.0 dB</span></label>
+      <input type="range" id="gain" min="0" max="125" step="1" value="15">
+    </div>
+    <div class="control">
+      <label><span>Distance d (log scale)</span> <span id="v_dist">1.00 km</span></label>
+      <input type="range" id="dist" min="0.5" max="13.5" step="0.05" value="3.0">
+    </div>
+    <div class="control">
+      <label><span>Carrier Frequency f<sub>c</sub></span> <span id="v_fc">3.50 GHz</span></label>
+      <input type="range" id="fc" min="-1" max="1.6" step="0.02" value="0.544">
+    </div>
+    <div class="control">
+      <label><span>Bandwidth W (log scale)</span> <span id="v_bw">20.0 MHz</span></label>
+      <input type="range" id="bw" min="2" max="8.5" step="0.05" value="7.301">
+    </div>
+    <div class="control">
+      <label><span>Receiver Noise Figure NF</span> <span id="v_nf">5.0 dB</span></label>
+      <input type="range" id="nf" min="0.5" max="12" step="0.5" value="5">
+    </div>
+
+    <div class="note">
+      <strong>dB Intuition:</strong> Every <strong>+3 dB</strong> doubles power; every <strong>+10 dB</strong> multiplies power by 10. Doubling distance adds <strong>6 dB</strong> of free-space path loss (<em>1/d&sup2;</em> law)!
+    </div>
+  </section>
+
+  <section class="viz-stack">
+    <div class="metrics">
+      <div class="metric">
+        <div class="lbl">Received Power P<sub>Rx</sub></div>
+        <div class="val" id="m_prx">-65.3 dBm</div>
+        <div class="sub" id="m_prx_w">0.29 nW</div>
+      </div>
+      <div class="metric">
+        <div class="lbl">Thermal Noise Floor P<sub>N</sub></div>
+        <div class="val" id="m_pn">-96.0 dBm</div>
+        <div class="sub" id="m_pn_sub">-174 dBm/Hz + W + NF</div>
+      </div>
+      <div class="metric good" id="snr_card">
+        <div class="lbl">Received SNR</div>
+        <div class="val" id="m_snr">+30.7 dB</div>
+        <div class="sub" id="m_snr_lin">1,175x linear</div>
+      </div>
+      <div class="metric">
+        <div class="lbl">Shannon Capacity C</div>
+        <div class="val" id="m_cap">204 Mbps</div>
+        <div class="sub" id="m_eff">10.2 bits/s/Hz</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>Link-Budget Waterfall Diagram (dBm)</span> <span style="font-size:0.76rem;color:var(--muted);font-weight:500;">Additions &amp; Subtractions in Log Space</span></h2>
+      <canvas id="waterfall" height="295"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>Achievable Modulation Regime &amp; Wavelength Check</h2>
+      <div style="font-size:0.84rem;color:var(--slate);" id="wavelength_info"></div>
+      <div class="mod-bar" id="mod_bar"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const c = 3e8;
+const presets = {
+  '5g':       { ptx: 23, gain: 15,  dist: 3.0,    fc: Math.log10(3.5),  bw: Math.log10(20e6),  nf: 5.0 },
+  'wifi':     { ptx: 20, gain: 6,   dist: 1.18,   fc: Math.log10(5.8),  bw: Math.log10(160e6), nf: 6.0 },
+  'starlink': { ptx: 37, gain: 68,  dist: 5.74,   fc: Math.log10(12.0), bw: Math.log10(250e6), nf: 2.0 },
+  'voyager':  { ptx: 43, gain: 122, dist: 13.38,  fc: Math.log10(8.4),  bw: Math.log10(160),   nf: 0.5 }
+};
+
+function loadPreset(key, btn) {
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const p = presets[key];
+  document.getElementById('ptx').value = p.ptx;
+  document.getElementById('gain').value = p.gain;
+  document.getElementById('dist').value = p.dist;
+  document.getElementById('fc').value = p.fc;
+  document.getElementById('bw').value = p.bw;
+  document.getElementById('nf').value = p.nf;
+  update();
+}
+
+function fmtDist(m) {
+  if (m >= 1e9) return (m/1e9).toFixed(1) + ' B km' .replace(' B km', ' M km');
+  if (m >= 1e12) return (m/1e12).toFixed(1) + ' B km';
+  if (m >= 1e6) return (m/1e3).toFixed(0) + ' km';
+  if (m >= 1e3) return (m/1e3).toFixed(2) + ' km';
+  return m.toFixed(1) + ' m';
+}
+function fmtDistClean(m) {
+  if (m >= 1e12) return (m/1e12).toFixed(1) + ' billion km';
+  if (m >= 1e9) return (m/1e9).toFixed(1) + ' million km';
+  if (m >= 1e6) return (m/1e3).toFixed(0) + ' km';
+  if (m >= 1e3) return (m/1e3).toFixed(2) + ' km';
+  return m.toFixed(1) + ' m';
+}
+function fmtFreq(ghz) {
+  if (ghz >= 1) return ghz.toFixed(2) + ' GHz';
+  return (ghz*1000).toFixed(0) + ' MHz';
+}
+function fmtBW(hz) {
+  if (hz >= 1e6) return (hz/1e6).toFixed(1) + ' MHz';
+  if (hz >= 1e3) return (hz/1e3).toFixed(1) + ' kHz';
+  return hz.toFixed(0) + ' Hz';
+}
+function fmtRate(bps) {
+  if (bps >= 1e9) return (bps/1e9).toFixed(2) + ' Gbps';
+  if (bps >= 1e6) return (bps/1e6).toFixed(1) + ' Mbps';
+  if (bps >= 1e3) return (bps/1e3).toFixed(1) + ' kbps';
+  return bps.toFixed(1) + ' bps';
+}
+function fmtWatts(dbm) {
+  const w = Math.pow(10, (dbm - 30)/10);
+  if (w >= 1) return w.toFixed(2) + ' W';
+  if (w >= 1e-3) return (w*1e3).toFixed(2) + ' mW';
+  if (w >= 1e-6) return (w*1e6).toFixed(2) + ' µW';
+  if (w >= 1e-9) return (w*1e9).toFixed(2) + ' nW';
+  if (w >= 1e-12) return (w*1e12).toFixed(2) + ' pW';
+  if (w >= 1e-15) return (w*1e15).toFixed(2) + ' fW';
+  return w.toExponential(1) + ' W';
+}
+
+function update() {
+  const ptx = parseFloat(document.getElementById('ptx').value);
+  const gain = parseFloat(document.getElementById('gain').value);
+  const distM = Math.pow(10, parseFloat(document.getElementById('dist').value));
+  const fcGHz = Math.pow(10, parseFloat(document.getElementById('fc').value));
+  const bwHz = Math.pow(10, parseFloat(document.getElementById('bw').value));
+  const nf = parseFloat(document.getElementById('nf').value);
+
+  document.getElementById('v_ptx').textContent = (ptx >= 0 ? '+' : '') + ptx.toFixed(1) + ' dBm (' + fmtWatts(ptx) + ')';
+  document.getElementById('v_gain').textContent = '+' + gain.toFixed(0) + ' dB';
+  document.getElementById('v_dist').textContent = fmtDistClean(distM);
+  document.getElementById('v_fc').textContent = fmtFreq(fcGHz);
+  document.getElementById('v_bw').textContent = fmtBW(bwHz);
+  document.getElementById('v_nf').textContent = nf.toFixed(1) + ' dB';
+
+  const fcHz = fcGHz * 1e9;
+  const lambda = c / fcHz;
+  const fspl = 20 * Math.log10(4 * Math.PI * distM / lambda);
+  const eirp = ptx + gain;
+  const prx = eirp - fspl;
+  const pn = -174 + 10 * Math.log10(bwHz) + nf;
+  const snrDb = prx - pn;
+  const snrLin = Math.pow(10, snrDb / 10);
+  const cap = bwHz * Math.log2(1 + snrLin);
+  const se = Math.log2(1 + snrLin);
+
+  document.getElementById('m_prx').textContent = prx.toFixed(1) + ' dBm';
+  document.getElementById('m_prx_w').textContent = fmtWatts(prx);
+  document.getElementById('m_pn').textContent = pn.toFixed(1) + ' dBm';
+  document.getElementById('m_snr').textContent = (snrDb >= 0 ? '+' : '') + snrDb.toFixed(1) + ' dB';
+  document.getElementById('m_snr_lin').textContent = snrLin >= 100 ? snrLin.toExponential(2) + 'x linear' : snrLin.toFixed(2) + 'x linear';
+  document.getElementById('m_cap').textContent = fmtRate(cap);
+  document.getElementById('m_eff').textContent = se.toFixed(2) + ' bits/s/Hz';
+
+  const snrCard = document.getElementById('snr_card');
+  snrCard.className = 'metric ' + (snrDb < 0 ? 'warn' : 'good');
+
+  const halfWaveCm = (lambda / 2) * 100;
+  const hwStr = halfWaveCm >= 100 ? (halfWaveCm/100).toFixed(2) + ' m' : halfWaveCm.toFixed(2) + ' cm';
+  document.getElementById('wavelength_info').innerHTML =
+    `Carrier wavelength <strong>&lambda; = ${(lambda*100).toFixed(2)} cm</strong> &nbsp;&middot;&nbsp; Half-wave dipole antenna <strong>&lambda;/2 = ${hwStr}</strong> &nbsp;&middot;&nbsp; Free-Space Path Loss <strong>FSPL = ${fspl.toFixed(1)} dB</strong>`;
+
+  const mods = [
+    { name: 'Coded BPSK (Deep Space)', minSnr: -2 },
+    { name: 'QPSK (2 b/sym)', minSnr: 6 },
+    { name: '16-QAM (4 b/sym)', minSnr: 13 },
+    { name: '64-QAM (6 b/sym)', minSnr: 19 },
+    { name: '256-QAM (8 b/sym)', minSnr: 25 },
+    { name: '1024-QAM (10 b/sym)', minSnr: 31 },
+    { name: '4096-QAM (Wi-Fi 7)', minSnr: 37 }
+  ];
+  let highestIdx = -1;
+  mods.forEach((m, i) => { if (snrDb >= m.minSnr) highestIdx = i; });
+  document.getElementById('mod_bar').innerHTML = mods.map((m, i) => {
+    const cls = i === highestIdx ? 'best' : (i < highestIdx ? 'ok' : '');
+    return `<span class="mod-chip ${cls}">${m.name}</span>`;
+  }).join('');
+
+  drawWaterfall(ptx, gain, fspl, prx, pn, snrDb);
+}
+
+function drawWaterfall(ptx, gain, fspl, prx, pn, snrDb) {
+  const canvas = document.getElementById('waterfall');
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.clientWidth, H = 295;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+
+  const pad = { l: 64, r: 26, t: 28, b: 44 };
+  const plotW = W - pad.l - pad.r;
+  const plotH = H - pad.t - pad.b;
+
+  const yMax = Math.max(60, Math.ceil((ptx + gain + 15) / 20) * 20);
+  const yMin = Math.min(-160, Math.floor((Math.min(prx, pn) - 20) / 20) * 20);
+  const yMap = v => pad.t + plotH * (yMax - v) / (yMax - yMin);
+
+  // Grid lines
+  ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#64748B'; ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'right';
+  const step = (yMax - yMin) > 220 ? 40 : 20;
+  for (let v = Math.ceil(yMin/step)*step; v <= yMax; v += step) {
+    const y = yMap(v);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    ctx.fillText(v + ' dBm', pad.l - 8, y + 4);
+  }
+
+  // Thermal Noise Floor dashed line
+  const yNoise = yMap(pn);
+  ctx.save();
+  ctx.strokeStyle = '#C83E2B'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(pad.l, yNoise); ctx.lineTo(W - pad.r, yNoise); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#C83E2B'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(`Thermal Noise Floor: ${pn.toFixed(1)} dBm`, pad.l + 8, yNoise - 6);
+
+  // Bars
+  const eirp = ptx + gain;
+  const items = [
+    { label: 'Tx Power',      v0: yMin, v1: ptx,  valTxt: `+${ptx.toFixed(1)} dBm`,  col: '#003E74' },
+    { label: '+ Ant. Gains',  v0: ptx,  v1: eirp, valTxt: `+${gain.toFixed(0)} dB`,  col: '#0F766E' },
+    { label: '- Path Loss',   v0: eirp, v1: prx,  valTxt: `-${fspl.toFixed(1)} dB`,  col: '#C83E2B' },
+    { label: 'Rx Power',      v0: yMin, v1: prx,  valTxt: `${prx.toFixed(1)} dBm`,   col: '#0091D4' },
+    { label: 'SNR Margin',    v0: pn,   v1: prx,  valTxt: `${snrDb>=0?'+':''}${snrDb.toFixed(1)} dB`, col: snrDb>=0 ? '#0F766E' : '#C83E2B' }
+  ];
+
+  const slot = plotW / items.length;
+  const bw = Math.min(74, slot * 0.56);
+
+  items.forEach((it, idx) => {
+    const cx = pad.l + slot * (idx + 0.5);
+    const x = cx - bw / 2;
+    const yTop = yMap(Math.max(it.v0, it.v1));
+    const yBot = yMap(Math.min(it.v0, it.v1));
+    ctx.fillStyle = it.col;
+    ctx.globalAlpha = 0.88;
+    ctx.fillRect(x, yTop, bw, Math.max(2, yBot - yTop));
+    ctx.globalAlpha = 1;
+
+    // Connector line
+    if (idx < 3) {
+      const yConn = yMap(it.v1);
+      ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 1; ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.moveTo(x + bw, yConn); ctx.lineTo(cx + slot - bw/2, yConn); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Value label
+    ctx.fillStyle = '#002147'; ctx.font = 'bold 11px ui-monospace, monospace'; ctx.textAlign = 'center';
+    const labelY = Math.max(16, yTop - 6);
+    ctx.fillText(it.valTxt, cx, labelY);
+
+    // X-axis label
+    ctx.fillStyle = '#1E293B'; ctx.font = '600 11.5px sans-serif';
+    ctx.fillText(it.label, cx, H - 16);
+  });
+}
+
+document.querySelectorAll('input[type=range]').forEach(el => el.addEventListener('input', () => {
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  update();
+}));
+window.addEventListener('resize', update);
+update();
+</script>
+</body>
+</html>

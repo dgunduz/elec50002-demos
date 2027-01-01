@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 2 — Interactive Stochastic Processes &amp; WSS Explorer</title>
+<style>
+  :root {
+    --navy: #002147; --blue: #003E74; --cyan: #0091D4; --ice: #EFF6FF;
+    --bg: #F8FAFC; --slate: #1E293B; --muted: #64748B; --border: #CBD5E1;
+    --coral: #C83E2B; --teal: #0F766E; --amber: #B45309;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--slate); line-height: 1.4; }
+  header { background: var(--navy); color: #fff; padding: 13px 24px; border-bottom: 4px solid var(--cyan); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  header .brand { font-weight: 800; letter-spacing: 0.08em; font-size: 1.08rem; }
+  header .brand span { color: #7DD3FC; font-weight: 400; letter-spacing: 0; font-size: 0.88rem; margin-left: 10px; }
+  header .pill { background: var(--cyan); padding: 4px 10px; border-radius: 4px; font-size: 0.78rem; font-weight: 700; }
+  main { max-width: 1320px; margin: 16px auto; padding: 0 18px 26px; display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
+  @media (max-width: 920px) { main { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,33,71,0.06); }
+  h2 { font-size: 0.93rem; color: var(--navy); margin-bottom: 9px; border-bottom: 2px solid var(--ice); padding-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
+  .proc-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .proc-btn { border: 1px solid var(--border); background: var(--bg); color: var(--navy); padding: 8px 10px; border-radius: 6px; font-size: 0.8rem; cursor: pointer; text-align: left; transition: all 0.15s; }
+  .proc-btn strong { display: block; font-size: 0.82rem; }
+  .proc-btn small { color: var(--muted); font-size: 0.73rem; }
+  .proc-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .proc-btn.active small { color: #BAE6FD; }
+  .badge { display: inline-block; font-size: 0.68rem; font-weight: 800; padding: 1px 6px; border-radius: 10px; margin-left: 6px; vertical-align: middle; }
+  .badge.wss { background: #CCFBF1; color: #0F766E; }
+  .badge.nonwss { background: #FEE2E2; color: #C83E2B; }
+  .control { margin-bottom: 11px; }
+  .control label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 3px; }
+  .control label > span:last-child { color: var(--cyan); font-family: ui-monospace, Menlo, monospace; }
+  sub, sup { line-height: 0; font-size: 0.72em; }
+  input[type=range] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+  .btn { flex: 1; border: none; padding: 8px 10px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; background: var(--cyan); color: #fff; }
+  .btn.sec { background: var(--navy); }
+  .btn:hover { opacity: 0.92; }
+  .grid-right { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .full-span { grid-column: 1 / -1; }
+  @media (max-width: 760px) { .grid-right { grid-template-columns: 1fr; } }
+  canvas { width: 100%; display: block; border-radius: 5px; }
+  .stat-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 0.78rem; }
+  .stat-chip { background: var(--ice); padding: 4px 9px; border-radius: 5px; font-family: ui-monospace, Menlo, monospace; color: var(--navy); font-weight: 600; }
+  .explain { background: #FFFBEB; border-left: 4px solid var(--amber); padding: 9px 11px; border-radius: 5px; font-size: 0.79rem; color: #78350F; margin-top: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">IMPERIAL <span>ELEC50002 Communications · Lecture 2</span></div>
+  <div class="pill">Interactive Stochastic Processes &amp; WSS Explorer</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Select Stochastic Process</h2>
+    <div class="proc-list">
+      <button class="proc-btn active" onclick="setProc('randphase', this)">
+        <strong>Random-Phase Sinusoid <span class="badge wss">WSS</span></strong>
+        <small>X(t) = A cos(2&pi;f<sub>c</sub>t + &Theta;), &Theta; ~ U[0, 2&pi;)</small>
+      </button>
+      <button class="proc-btn" onclick="setProc('ou', this)">
+        <strong>Correlated Gaussian (OU) <span class="badge wss">WSS</span></strong>
+        <small>Gaussian process with R<sub>X</sub>(&tau;) = &sigma;&sup2; e<sup>-|&tau;|/&tau;<sub>c</sub></sup></small>
+      </button>
+      <button class="proc-btn" onclick="setProc('fixedphase', this)">
+        <strong>Fixed-Phase Cosine + Noise <span class="badge nonwss">NOT WSS</span></strong>
+        <small>X(t) = A cos(2&pi;f<sub>c</sub>t) + N(t) — time-varying mean!</small>
+      </button>
+      <button class="proc-btn" onclick="setProc('randomwalk', this)">
+        <strong>Brownian Motion (Random Walk) <span class="badge nonwss">NOT WSS</span></strong>
+        <small>Var[X(t)] = &sigma;&sup2;t grows linearly with time!</small>
+      </button>
+    </div>
+
+    <h2>2. Ensemble &amp; Slice Controls</h2>
+    <div class="control">
+      <label><span>Ensemble Size M (Realizations)</span> <span id="v_M">60</span></label>
+      <input type="range" id="M" min="5" max="150" step="5" value="60">
+    </div>
+    <div class="control" id="ctrl_tauc" style="display:none;">
+      <label><span>Correlation Memory &tau;<sub>c</sub></span> <span id="v_tauc">0.60 s</span></label>
+      <input type="range" id="tauc" min="0.06" max="2.0" step="0.02" value="0.60">
+    </div>
+    <div class="control">
+      <label><span>Vertical Slice t<sub>1</sub> (Blue)</span> <span id="v_t1">1.20 s</span></label>
+      <input type="range" id="t1" min="0.1" max="3.8" step="0.05" value="1.20">
+    </div>
+    <div class="control">
+      <label><span>Vertical Slice t<sub>2</sub> (Coral)</span> <span id="v_t2">1.65 s</span></label>
+      <input type="range" id="t2" min="0.1" max="3.8" step="0.05" value="1.65">
+    </div>
+
+    <div class="btn-row">
+      <button class="btn" id="btn_play" onclick="toggleStream()">&#9654; Stream Sample Paths</button>
+      <button class="btn sec" onclick="regenerate()">&#8635; New Ensemble</button>
+    </div>
+
+    <div class="explain" id="proc_explain"></div>
+  </section>
+
+  <section class="grid-right">
+    <div class="card full-span">
+      <h2><span>Ensemble of Sample Paths X(t, s<sub>j</sub>)</span> <span style="font-size:0.76rem;color:var(--muted);font-weight:500;">Horizontal = sample path &nbsp;|&nbsp; Vertical slice at t<sub>1</sub>, t<sub>2</sub> = random variables</span></h2>
+      <canvas id="c_ensemble" height="240"></canvas>
+      <div class="stat-row">
+        <span class="stat-chip" id="st_lag">Lag &tau; = t2 - t1 = +0.45 s</span>
+        <span class="stat-chip" id="st_m1">Mean at t1: 0.00</span>
+        <span class="stat-chip" id="st_m2">Mean at t2: 0.00</span>
+        <span class="stat-chip" id="st_r">Empirical R_X(t1, t2): 0.00</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>Vertical Slice PDF at t<sub>1</sub> vs t<sub>2</sub></span></h2>
+      <canvas id="c_hist" height="205"></canvas>
+    </div>
+
+    <div class="card">
+      <h2><span>Joint Scatter (X(t<sub>1</sub>), X(t<sub>2</sub>)) &amp; Autocorrelation</span></h2>
+      <canvas id="c_scatter" height="205"></canvas>
+    </div>
+  </section>
+</main>
+
+<script>
+const N = 200; // time points over [0, 4] s
+const TMAX = 4.0;
+const dt = TMAX / (N - 1);
+let proc = 'randphase';
+let paths = [];
+let streaming = false, streamTimer = null;
+
+function randn() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function makePath() {
+  const arr = new Float64Array(N);
+  const tauc = parseFloat(document.getElementById('tauc').value);
+  if (proc === 'randphase') {
+    const theta = Math.random() * 2 * Math.PI;
+    const fc = 0.65;
+    for (let i = 0; i < N; i++) arr[i] = 1.4 * Math.cos(2 * Math.PI * fc * (i * dt) + theta);
+  } else if (proc === 'ou') {
+    const a = Math.exp(-dt / tauc);
+    const s = Math.sqrt(1 - a * a);
+    let x = randn();
+    for (let i = 0; i < N; i++) { arr[i] = x; x = a * x + s * randn(); }
+  } else if (proc === 'fixedphase') {
+    const fc = 0.65;
+    for (let i = 0; i < N; i++) arr[i] = 1.2 * Math.cos(2 * Math.PI * fc * (i * dt)) + 0.45 * randn();
+  } else if (proc === 'randomwalk') {
+    let x = 0;
+    const step = Math.sqrt(dt * 0.7);
+    for (let i = 0; i < N; i++) { arr[i] = x; x += step * randn(); }
+  }
+  return arr;
+}
+
+const explanations = {
+  randphase: '<strong>Random-Phase Sinusoid (WSS):</strong> Each realization is a deterministic cosine shifted by random &Theta; ~ U[0,2&pi;). Across the ensemble, the mean is 0 at every t, and R<sub>X</sub>(&tau;) = (A&sup2;/2)cos(2&pi;f<sub>c</sub>&tau;) depends <em>only</em> on lag &tau; = t<sub>2</sub> - t<sub>1</sub>!',
+  ou: '<strong>Correlated Gaussian Process (WSS):</strong> Drag <strong>&tau;<sub>c</sub></strong>! Small &tau;<sub>c</sub> produces jagged, fast-varying traces with narrow R<sub>X</sub>(&tau;). Large &tau;<sub>c</sub> produces smooth traces where X(t<sub>1</sub>) strongly predicts X(t<sub>2</sub>) (tight diagonal scatter!).',
+  fixedphase: '<strong>Fixed-Phase Cosine + Noise (NOT WSS):</strong> Because the phase is deterministic, the ensemble mean &mu;<sub>X</sub>(t) = A cos(2&pi;f<sub>c</sub>t) oscillates with time! Move t<sub>1</sub> and t<sub>2</sub> to see the vertical slice histogram shift left and right.',
+  randomwalk: '<strong>Brownian Motion / Random Walk (NOT WSS):</strong> Mean stays 0, but variance grows linearly with time: R<sub>X</sub>(t<sub>1</sub>,t<sub>2</sub>) = &sigma;&sup2;min(t<sub>1</sub>,t<sub>2</sub>). Notice the histogram at t<sub>2</sub> > t<sub>1</sub> is visibly wider!'
+};
+
+function setProc(p, btn) {
+  proc = p;
+  document.querySelectorAll('.proc-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById('ctrl_tauc').style.display = (p === 'ou') ? 'block' : 'none';
+  document.getElementById('proc_explain').innerHTML = explanations[p];
+  regenerate();
+}
+
+function regenerate() {
+  const M = parseInt(document.getElementById('M').value);
+  paths = [];
+  for (let m = 0; m < M; m++) paths.push(makePath());
+  drawAll();
+}
+
+function toggleStream() {
+  streaming = !streaming;
+  const btn = document.getElementById('btn_play');
+  if (streaming) {
+    btn.innerHTML = '&#9724; Pause Stream';
+    streamTimer = setInterval(() => {
+      const M = parseInt(document.getElementById('M').value);
+      paths.push(makePath());
+      if (paths.length > M) paths.shift();
+      drawAll();
+    }, 180);
+  } else {
+    btn.innerHTML = '&#9654; Stream Sample Paths';
+    clearInterval(streamTimer);
+  }
+}
+
+function setupCanvas(id, h) {
+  const c = document.getElementById(id);
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth;
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+
+function drawAll() {
+  const M = paths.length;
+  const t1 = parseFloat(document.getElementById('t1').value);
+  const t2 = parseFloat(document.getElementById('t2').value);
+  const i1 = Math.min(N - 1, Math.round(t1 / dt));
+  const i2 = Math.min(N - 1, Math.round(t2 / dt));
+
+  document.getElementById('v_M').textContent = M;
+  document.getElementById('v_tauc').textContent = parseFloat(document.getElementById('tauc').value).toFixed(2) + ' s';
+  document.getElementById('v_t1').textContent = t1.toFixed(2) + ' s';
+  document.getElementById('v_t2').textContent = t2.toFixed(2) + ' s';
+
+  // Ensemble statistics
+  const meanCurve = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    let s = 0;
+    for (let m = 0; m < M; m++) s += paths[m][i];
+    meanCurve[i] = s / M;
+  }
+  const v1 = paths.map(p => p[i1]);
+  const v2 = paths.map(p => p[i2]);
+  let rEmp = 0;
+  for (let m = 0; m < M; m++) rEmp += v1[m] * v2[m];
+  rEmp /= M;
+
+  const tau = t2 - t1;
+  document.getElementById('st_lag').textContent = `Lag τ = t₂ - t₁ = ${tau>=0?'+':''}${tau.toFixed(2)} s`;
+  document.getElementById('st_m1').textContent = `μ̂(t₁) = ${meanCurve[i1].toFixed(2)}`;
+  document.getElementById('st_m2').textContent = `μ̂(t₂) = ${meanCurve[i2].toFixed(2)}`;
+  document.getElementById('st_r').textContent = `R̂(t₁,t₂) = ${rEmp.toFixed(2)}`;
+
+  drawEnsemble(meanCurve, t1, t2);
+  drawHist(v1, v2);
+  drawScatterAndACF(v1, v2, tau, rEmp);
+}
+
+function drawEnsemble(meanCurve, t1, t2) {
+  const { ctx, w, h } = setupCanvas('c_ensemble', 240);
+  const pad = { l: 42, r: 16, t: 16, b: 30 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const ymax = 2.8;
+  const xMap = t => pad.l + (t / TMAX) * pw;
+  const yMap = y => pad.t + ph * (ymax - y) / (2 * ymax);
+
+  // Grid
+  ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1;
+  [-2, -1, 0, 1, 2].forEach(yv => {
+    const y = yMap(yv);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.fillStyle = '#64748B'; ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'right';
+    ctx.fillText(yv, pad.l - 6, y + 3);
+  });
+  for (let tv = 0; tv <= 4; tv++) {
+    const x = xMap(tv);
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
+    ctx.fillStyle = '#64748B'; ctx.textAlign = 'center';
+    ctx.fillText(tv + 's', x, h - 10);
+  }
+
+  // Faint realizations
+  const showCount = Math.min(paths.length, 45);
+  ctx.lineWidth = 1;
+  for (let m = 0; m < showCount; m++) {
+    const p = paths[paths.length - 1 - m];
+    ctx.strokeStyle = m === 0 ? '#0091D4' : 'rgba(0, 62, 116, 0.14)';
+    ctx.lineWidth = m === 0 ? 2.2 : 1;
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const x = xMap(i * dt), y = yMap(Math.max(-ymax, Math.min(ymax, p[i])));
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  // Empirical ensemble mean
+  ctx.strokeStyle = '#002147'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const x = xMap(i * dt), y = yMap(meanCurve[i]);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Vertical slices t1, t2
+  const drawSlice = (t, col, lbl) => {
+    const x = xMap(t);
+    ctx.save();
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([5, 3]);
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = col; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(lbl, x, pad.t - 3);
+  };
+  drawSlice(t1, '#003E74', 't₁');
+  drawSlice(t2, '#C83E2B', 't₂');
+
+  // Legend
+  ctx.font = '600 10.5px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillStyle = '#0091D4'; ctx.fillText('— Latest Sample Path', w - pad.r - 125, pad.t + 12);
+  ctx.fillStyle = '#002147'; ctx.fillText('— Ensemble Mean μ̂(t)', w - pad.r - 4, pad.t + 12);
+}
+
+function drawHist(v1, v2) {
+  const { ctx, w, h } = setupCanvas('c_hist', 205);
+  const pad = { l: 34, r: 14, t: 22, b: 28 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const xmin = -2.8, xmax = 2.8, bins = 18;
+  const bw = (xmax - xmin) / bins;
+
+  const makeBins = vals => {
+    const b = new Array(bins).fill(0);
+    vals.forEach(v => {
+      const idx = Math.floor((v - xmin) / bw);
+      if (idx >= 0 && idx < bins) b[idx]++;
+    });
+    return b.map(c => c / (vals.length * bw));
+  };
+  const h1 = makeBins(v1), h2 = makeBins(v2);
+  const ymax = Math.max(0.75, ...h1, ...h2) * 1.15;
+  const xMap = x => pad.l + pw * (x - xmin) / (xmax - xmin);
+  const yMap = y => pad.t + ph * (1 - y / ymax);
+
+  ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, h - pad.b); ctx.lineTo(w - pad.r, h - pad.b); ctx.stroke();
+
+  const pxBw = pw / bins;
+  for (let i = 0; i < bins; i++) {
+    const x = pad.l + i * pxBw;
+    ctx.fillStyle = 'rgba(0, 62, 116, 0.48)';
+    ctx.fillRect(x + 1, yMap(h1[i]), pxBw - 2, h - pad.b - yMap(h1[i]));
+    ctx.strokeStyle = '#C83E2B'; ctx.lineWidth = 1.8;
+    ctx.strokeRect(x + 2, yMap(h2[i]), pxBw - 4, h - pad.b - yMap(h2[i]));
+  }
+  [-2, -1, 0, 1, 2].forEach(xv => {
+    ctx.fillStyle = '#64748B'; ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'center';
+    ctx.fillText(xv, xMap(xv), h - 10);
+  });
+  ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillStyle = '#003E74'; ctx.fillText('■ Slice at t₁', pad.l + 4, 14);
+  ctx.fillStyle = '#C83E2B'; ctx.fillText('□ Slice at t₂', pad.l + 82, 14);
+}
+
+function drawScatterAndACF(v1, v2, tau, rEmp) {
+  const { ctx, w, h } = setupCanvas('c_scatter', 205);
+  const half = Math.floor(w * 0.48);
+
+  // Left: Joint Scatter (X(t1), X(t2))
+  const pad = { l: 30, r: 8, t: 20, b: 26 };
+  const s = Math.min(half - pad.l - pad.r, h - pad.t - pad.b);
+  const cx = pad.l + s / 2, cy = pad.t + s / 2;
+  const lim = 2.6;
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, cy); ctx.lineTo(pad.l + s, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, pad.t); ctx.lineTo(cx, pad.t + s); ctx.stroke();
+
+  ctx.fillStyle = 'rgba(0, 145, 212, 0.55)';
+  for (let i = 0; i < v1.length; i++) {
+    const px = cx + (Math.max(-lim, Math.min(lim, v1[i])) / lim) * (s / 2);
+    const py = cy - (Math.max(-lim, Math.min(lim, v2[i])) / lim) * (s / 2);
+    ctx.beginPath(); ctx.arc(px, py, 2.7, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#002147'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('X(t₁) vs X(t₂)', cx, 13);
+
+  // Right: Theoretical R_X(tau) (for WSS) or R_X(t1, t1+tau)
+  const rx0 = half + 26, rx1 = w - 12, rw = rx1 - rx0;
+  const ry0 = 22, ry1 = h - 26, rh = ry1 - ry0;
+  const tauMax = 2.5, rMax = 1.4, rMin = -1.2;
+  const xM = t => rx0 + rw * (t + tauMax) / (2 * tauMax);
+  const yM = r => ry0 + rh * (rMax - r) / (rMax - rMin);
+
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(rx0, yM(0)); ctx.lineTo(rx1, yM(0)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(xM(0), ry0); ctx.lineTo(xM(0), ry1); ctx.stroke();
+
+  const tauc = parseFloat(document.getElementById('tauc').value);
+  const t1 = parseFloat(document.getElementById('t1').value);
+  const rTheory = d => {
+    if (proc === 'randphase') return (1.4*1.4/2) * Math.cos(2 * Math.PI * 0.65 * d);
+    if (proc === 'ou') return Math.exp(-Math.abs(d) / tauc);
+    if (proc === 'fixedphase') return 1.44 * Math.cos(2*Math.PI*0.65*t1) * Math.cos(2*Math.PI*0.65*(t1+d)) + (Math.abs(d)<0.04 ? 0.2025 : 0);
+    return 0.7 * Math.min(t1, Math.max(0, t1 + d));
+  };
+
+  ctx.strokeStyle = '#003E74'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let k = 0; k <= 120; k++) {
+    const d = -tauMax + (2 * tauMax * k) / 120;
+    const x = xM(d), y = yM(Math.max(rMin, Math.min(rMax, rTheory(d))));
+    k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Empirical dot at current tau
+  if (Math.abs(tau) <= tauMax) {
+    ctx.fillStyle = '#C83E2B';
+    ctx.beginPath();
+    ctx.arc(xM(tau), yM(Math.max(rMin, Math.min(rMax, rEmp))), 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#002147'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(proc==='randphase'||proc==='ou' ? 'Theory R(τ) & Empirical ●' : 'R(t₁, t₁+τ) [Depends on t₁!]', (rx0+rx1)/2, 13);
+  ctx.fillStyle = '#64748B'; ctx.font = '10px ui-monospace, monospace';
+  ctx.fillText('τ = 0', xM(0), h - 10);
+}
+
+['M', 'tauc'].forEach(id => document.getElementById(id).addEventListener('input', regenerate));
+['t1', 't2'].forEach(id => document.getElementById(id).addEventListener('input', drawAll));
+window.addEventListener('resize', drawAll);
+setProc('randphase', document.querySelector('.proc-btn'));
+</script>
+</body>
+</html>

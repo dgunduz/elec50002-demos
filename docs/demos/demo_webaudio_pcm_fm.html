@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 7 — Live PCM Quantizer, μ-Law Compander &amp; FM Explorer</title>
+<style>
+  :root {
+    --navy: #002147;
+    --blue: #003E74;
+    --cyan: #0091D4;
+    --teal: #02893B;
+    --coral: #DD2501;
+    --amber: #D97706;
+    --bg: #F4F7FA;
+    --card: #FFFFFF;
+    --border: #D6E0EB;
+    --text: #1A2433;
+    --muted: #5C6B7A;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    background: linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #00589C 100%);
+    color: #fff;
+    padding: 18px 26px;
+    border-bottom: 4px solid var(--cyan);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  header h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.01em; }
+  header .sub { font-size: 0.86rem; color: #C9DFEE; margin-top: 2px; }
+  .badge {
+    background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.28);
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #EAF5FF;
+  }
+  .tabs {
+    display: flex;
+    gap: 10px;
+    padding: 14px 26px 0 26px;
+    background: #EAF0F6;
+    border-bottom: 1px solid var(--border);
+  }
+  .tab-btn {
+    padding: 10px 18px;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn:hover { color: var(--navy); background: rgba(255,255,255,0.55); }
+  .tab-btn.active {
+    background: var(--bg);
+    color: var(--navy);
+    border-color: var(--border);
+    position: relative;
+    top: 1px;
+  }
+  main { padding: 18px 26px 32px; max-width: 1440px; margin: 0 auto; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: 0 2px 8px rgba(0,33,71,0.05);
+  }
+  .card h2 {
+    font-size: 0.98rem;
+    color: var(--navy);
+    border-bottom: 2px solid #E5EEF6;
+    padding-bottom: 7px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .ctrl-group { margin-bottom: 13px; }
+  .ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--navy);
+    margin-bottom: 4px;
+  }
+  .ctrl-val { color: var(--cyan); font-family: "SF Mono", Menlo, Consolas, monospace; font-weight: 700; }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--blue);
+    cursor: pointer;
+  }
+  select {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    font-size: 0.86rem;
+    background: #FBFDFF;
+    color: var(--text);
+  }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .btn {
+    flex: 1;
+    min-width: 110px;
+    padding: 9px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--blue);
+    background: var(--blue);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn:hover { background: var(--navy); }
+  .btn.secondary { background: #fff; color: var(--navy); border-color: var(--border); }
+  .btn.secondary:hover { background: #EFF5FB; }
+  .btn.active-toggle { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .btn.danger { background: var(--coral); border-color: var(--coral); color: #fff; }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #F2F7FC;
+    border: 1px solid #D3E4F3;
+    border-radius: 8px;
+    padding: 9px 11px;
+    margin-bottom: 12px;
+  }
+  .toggle-row span { font-size: 0.84rem; font-weight: 700; color: var(--navy); }
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; cursor: pointer; inset: 0;
+    background: #B9C8D8; border-radius: 24px; transition: 0.2s;
+  }
+  .slider:before {
+    position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px;
+    background: #fff; border-radius: 50%; transition: 0.2s;
+  }
+  input:checked + .slider { background: var(--teal); }
+  input:checked + .slider:before { transform: translateX(20px); }
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .metric {
+    background: #F6F9FC;
+    border: 1px solid #DCE7F2;
+    border-left: 3px solid var(--blue);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .metric.teal { border-left-color: var(--teal); }
+  .metric.coral { border-left-color: var(--coral); }
+  .metric.cyan { border-left-color: var(--cyan); }
+  .metric .m-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; font-weight: 700; }
+  .metric .m-val { font-size: 1.05rem; font-weight: 800; color: var(--navy); font-family: "SF Mono", Menlo, Consolas, monospace; margin-top: 2px; }
+  .viz-stack { display: flex; flex-direction: column; gap: 16px; }
+  .viz-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .viz-row-2 { grid-template-columns: 1fr; } }
+  canvas {
+    width: 100%;
+    display: block;
+    background: #FCFDFE;
+    border: 1px solid #E1EAF2;
+    border-radius: 7px;
+  }
+  .callout {
+    margin-top: 11px;
+    padding: 10px 12px;
+    border-radius: 7px;
+    background: #EDF6FC;
+    border-left: 4px solid var(--cyan);
+    font-size: 0.82rem;
+    color: var(--navy);
+  }
+  .callout.warn { background: #FEF2F0; border-left-color: var(--coral); color: #7F1D1D; }
+  .callout.good { background: #ECF9F1; border-left-color: var(--teal); color: #0B4F27; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  .legend span { display: inline-block; font-weight: 600; }
+  .swatch { width: 12px; height: 3px; border-radius: 2px; display: inline-block; vertical-align: middle; margin-right: 5px; }
+  sub, sup { line-height: 0; font-size: 0.72em; }
+  .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .preset-btn {
+    padding: 5px 9px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    border-radius: 5px;
+    border: 1px solid #C5D7E8;
+    background: #F4F9FD;
+    color: var(--blue);
+    cursor: pointer;
+  }
+  .preset-btn:hover { background: #DFEEF9; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>ELEC50002 Communications — Lecture 7 Interactive Lab</h1>
+    <div class="sub">FM Threshold &amp; Carson's Rule Explorer &nbsp;|&nbsp; Real-Time WebAudio PCM Quantizer, Aliasing &amp; &mu;-Law Compander</div>
+  </div>
+  <div class="badge">Imperial College London &bull; Offline HTML5 + WebAudio</div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" data-tab="pcm">1. Live Audio PCM Quantizer &amp; &mu;-Law Compander</button>
+  <button class="tab-btn" data-tab="fm">2. FM Modulation, Carson's Rule &amp; Click-Noise Threshold</button>
+</div>
+
+<main>
+  <!-- ==================== TAB 1: PCM & COMPANDING ==================== -->
+  <section id="tab-pcm" class="panel active">
+    <div class="grid-2">
+      <div class="card">
+        <h2>PCM &amp; Audio Controls</h2>
+
+        <div class="btn-row">
+          <button id="btnAudioToggle" class="btn">&#9654; Start Live Audio</button>
+          <button id="btnListenMode" class="btn secondary">Hear: Quantized</button>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Audio Source</span></div>
+          <select id="pcmSource">
+            <option value="speech">Synthesized Dynamic Melody (Loud + Quiet Passages)</option>
+            <option value="exam">2026 Exam Multi-Tone: 3 cos(2&pi;&middot;260t) + 4 cos(2&pi;&middot;650t)</option>
+            <option value="chirp">High-Frequency Sweep (Hear Aliasing Foldback!)</option>
+            <option value="mic">Live Microphone Input (Browser Permission)</option>
+          </select>
+        </div>
+
+        <div class="preset-row">
+          <button class="preset-btn" data-preset="telephone">Telephone (8b, 8 kHz, &mu;-law)</button>
+          <button class="preset-btn" data-preset="quiet-fail">Quiet Speech (4b Uniform)</button>
+          <button class="preset-btn" data-preset="quiet-rescue">Quiet Speech (4b &mu;-Law)</button>
+          <button class="preset-btn" data-preset="alias">Aliasing Demo (2 kHz)</button>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Bit Depth <i>n</i> (Levels <i>L</i> = 2<sup><i>n</i></sup>)</span><span class="ctrl-val" id="valBits">4 bits (16 levels)</span></div>
+          <input type="range" id="slBits" min="1" max="12" step="1" value="4">
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Effective Sampling Rate f<sub>s</sub></span><span class="ctrl-val" id="valFs">8.0 kHz</span></div>
+          <input type="range" id="slFs" min="1200" max="24000" step="200" value="8000">
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Input Signal Level (Dynamic Range Test)</span><span class="ctrl-val" id="valGain">0.35 (-9.1 dBFS)</span></div>
+          <input type="range" id="slGain" min="0.04" max="1.25" step="0.01" value="0.35">
+        </div>
+
+        <div class="toggle-row">
+          <span>&mu;-Law Companding (&mu; = 255)</span>
+          <label class="switch">
+            <input type="checkbox" id="chkMuLaw">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric teal">
+            <div class="m-label">Measured SQNR</div>
+            <div class="m-val" id="mSqnr">-- dB</div>
+          </div>
+          <div class="metric">
+            <div class="m-label">Full-Scale 6.02n + 1.76</div>
+            <div class="m-val" id="mTheory">25.8 dB</div>
+          </div>
+          <div class="metric cyan">
+            <div class="m-label">PCM Bit Rate R<sub>b</sub> = n f<sub>s</sub></div>
+            <div class="m-val" id="mRate">32.0 kbps</div>
+          </div>
+          <div class="metric coral">
+            <div class="m-label">Nyquist Limit f<sub>s</sub>/2</div>
+            <div class="m-val" id="mNyquist">4.0 kHz</div>
+          </div>
+        </div>
+
+        <div id="pcmStatus" class="callout">
+          <strong>Classroom experiment:</strong> Click <em>Start Live Audio</em>, lower Input Signal Level to ~0.10 at 4 bits, and toggle <strong>&mu;-Law Companding</strong> on and off to hear quiet-speech granulation vanish!
+        </div>
+      </div>
+
+      <div class="viz-stack">
+        <div class="card">
+          <h2><span>Time-Domain Waveform: Original vs. Quantized &amp; Sample-and-Hold</span>
+            <span style="font-size:0.78rem;color:var(--muted);font-weight:600;" id="clipBadge">No Clipping</span>
+          </h2>
+          <canvas id="cvPcmWave" height="225"></canvas>
+          <div class="legend">
+            <span><i class="swatch" style="background:#003E74"></i>Original Signal m(t)</span>
+            <span><i class="swatch" style="background:#02893B"></i>Sampled &amp; Quantized m&#770;[k]</span>
+            <span><i class="swatch" style="background:#DD2501"></i>Quantization Error q[k] = m&#770; &minus; m</span>
+          </div>
+        </div>
+
+        <div class="viz-row-2">
+          <div class="card">
+            <h2>Quantizer Transfer Curve &amp; Step Density</h2>
+            <canvas id="cvQuantizer" height="250"></canvas>
+            <div class="legend">
+              <span><i class="swatch" style="background:#0091D4"></i>Transfer Staircase Q(x)</span>
+              <span><i class="swatch" style="background:#94A3B8"></i>Ideal y = x</span>
+            </div>
+          </div>
+          <div class="card">
+            <h2>SQNR vs. Input Level (Uniform vs. &mu;-Law)</h2>
+            <canvas id="cvSqnrCurve" height="250"></canvas>
+            <div class="legend">
+              <span><i class="swatch" style="background:#02893B"></i>&mu;-Law (&mu;=255)</span>
+              <span><i class="swatch" style="background:#DD2501"></i>Uniform Quantizer</span>
+              <span><i class="swatch" style="background:#002147"></i>Current Operating Point</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: FM & CLICK NOISE ==================== -->
+  <section id="tab-fm" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>FM Modulation &amp; Threshold Controls</h2>
+
+        <div class="preset-row">
+          <button class="preset-btn" data-fmpreset="nbfm">Narrowband FM (&beta;=0.3)</button>
+          <button class="preset-btn" data-fmpreset="broadcast">Broadcast FM (&beta;=5, &rho;=25)</button>
+          <button class="preset-btn" data-fmpreset="threshold">Threshold Cliff (&beta;=5, &rho;=5)</button>
+          <button class="preset-btn" data-fmpreset="midterm">Midterm 2026 Q6 (&beta;=2.5)</button>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>FM Modulation Index &beta; = &Delta;f / W</span><span class="ctrl-val" id="valBeta">5.0</span></div>
+          <input type="range" id="slBeta" min="0.2" max="8.0" step="0.1" value="5.0">
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Message Bandwidth W</span><span class="ctrl-val" id="valW">15.0 kHz</span></div>
+          <input type="range" id="slW" min="3" max="25" step="1" value="15">
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Received SNR &rho; = P<sub>r</sub> / (N<sub>0</sub>W)</span><span class="ctrl-val" id="valRho">25.0 (14.0 dB)</span></div>
+          <input type="range" id="slRho" min="2" max="50" step="0.5" value="25">
+        </div>
+
+        <div class="btn-row">
+          <button id="btnFmAnim" class="btn active-toggle">&#9208; Pause Phasor</button>
+          <button id="btnFmReset" class="btn secondary">Reset Click Counter</button>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric cyan">
+            <div class="m-label">Carson BW B<sub>T</sub> = 2W(&beta;+1)</div>
+            <div class="m-val" id="mCarson">180 kHz</div>
+          </div>
+          <div class="metric">
+            <div class="m-label">Freq. Deviation &Delta;f = &beta;W</div>
+            <div class="m-val" id="mDeltaF">75.0 kHz</div>
+          </div>
+          <div class="metric teal">
+            <div class="m-label">FM High-SNR Gain (1.5&beta;&sup2;)</div>
+            <div class="m-val" id="mFmGain">+15.7 dB</div>
+          </div>
+          <div class="metric coral">
+            <div class="m-label">Detected 2&pi; Clicks</div>
+            <div class="m-val" id="mClicks">0</div>
+          </div>
+        </div>
+
+        <div id="fmStatus" class="callout good">
+          <strong>Above FM threshold (&rho; &gt; 10):</strong> Noise phasor stays small relative to carrier A<sub>c</sub>. FM achieves quadratic SNR improvement over baseband by trading Carson bandwidth!
+        </div>
+      </div>
+
+      <div class="viz-stack">
+        <div class="card">
+          <h2>Constant-Envelope FM Waveform vs. Message m(t)</h2>
+          <canvas id="cvFmWave" height="215"></canvas>
+          <div class="legend">
+            <span><i class="swatch" style="background:#0091D4"></i>Message m(t)</span>
+            <span><i class="swatch" style="background:#003E74"></i>FM Signal s<sub>FM</sub>(t) = A<sub>c</sub> cos(2&pi;f<sub>c</sub>t + &beta; sin(2&pi;f<sub>m</sub>t))</span>
+          </div>
+        </div>
+
+        <div class="viz-row-2">
+          <div class="card">
+            <h2>Live I&ndash;Q Phasor &amp; Origin-Encircling Click Noise</h2>
+            <canvas id="cvPhasor" height="265"></canvas>
+            <div class="legend">
+              <span><i class="swatch" style="background:#002147"></i>Carrier A<sub>c</sub></span>
+              <span><i class="swatch" style="background:#02893B"></i>Resultant R(t)</span>
+              <span><i class="swatch" style="background:#DD2501"></i>2&pi; Origin Encircling ("Click")</span>
+            </div>
+          </div>
+          <div class="card">
+            <h2><span>SNR<sub>out</sub> vs. &rho; (Quadratic Gain &amp; Threshold Cliff)</span></h2>
+            <canvas id="cvFmSnr" height="265"></canvas>
+            <div class="legend">
+              <span><i class="swatch" style="background:#003E74"></i>FM (Current &beta;)</span>
+              <span><i class="swatch" style="background:#02893B"></i>Baseband / DSB-SC (SNR<sub>out</sub> = &rho;)</span>
+              <span><i class="swatch" style="background:#DD2501"></i>Current (&rho;, SNR<sub>out</sub>)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function() {
+  // ===== Tab Switching =====
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  const panels = { pcm: document.getElementById('tab-pcm'), fm: document.getElementById('tab-fm') };
+  let activeTab = 'pcm';
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.tab;
+      tabBtns.forEach(b => b.classList.toggle('active', b === btn));
+      Object.keys(panels).forEach(k => panels[k].classList.toggle('active', k === activeTab));
+      resizeAllCanvases();
+      drawAll();
+    });
+  });
+
+  // ===== Retina Canvas Helper =====
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 220));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(260, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) {
+      cv.width = bw;
+      cv.height = bh;
+    }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  // ===== PCM Math & Audio Engine =====
+  const MU = 255;
+  function muCompress(x) {
+    const ax = Math.min(1, Math.abs(x));
+    return Math.sign(x) * Math.log(1 + MU * ax) / Math.log(1 + MU);
+  }
+  function muExpand(y) {
+    const ay = Math.min(1, Math.abs(y));
+    return Math.sign(y) * ((Math.pow(1 + MU, ay) - 1) / MU);
+  }
+  function quantizeSample(x, bits, useMu) {
+    const clipped = Math.max(-1, Math.min(1, x));
+    const L = Math.pow(2, bits);
+    const delta = 2.0 / L;
+    let z = useMu ? muCompress(clipped) : clipped;
+    // Mid-riser uniform quantizer on [-1, 1]
+    let idx = Math.floor((z + 1.0) / delta);
+    if (idx >= L) idx = L - 1;
+    if (idx < 0) idx = 0;
+    const zq = -1.0 + (idx + 0.5) * delta;
+    return useMu ? muExpand(zq) : zq;
+  }
+
+  // Controls for Tab 1
+  const slBits = document.getElementById('slBits');
+  const slFs = document.getElementById('slFs');
+  const slGain = document.getElementById('slGain');
+  const chkMuLaw = document.getElementById('chkMuLaw');
+  const pcmSource = document.getElementById('pcmSource');
+  const btnAudioToggle = document.getElementById('btnAudioToggle');
+  const btnListenMode = document.getElementById('btnListenMode');
+
+  let audioCtx = null;
+  let scriptNode = null;
+  let micStream = null;
+  let micSource = null;
+  let isAudioRunning = false;
+  let listenOriginal = false;
+  let synthPhase = 0;
+  let holdCounter = 0;
+  let heldSample = 0;
+
+  // Ring buffer for visualization
+  const VIS_N = 512;
+  const visOrig = new Float32Array(VIS_N);
+  const visQuant = new Float32Array(VIS_N);
+  let visIdx = 0;
+
+  function synthSignalAt(tSec, srcType, gain) {
+    let raw = 0;
+    if (srcType === 'speech') {
+      // Dynamic melody alternating loud and quiet vowels so companding rescue is dramatic
+      const env = 0.22 + 0.78 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * 0.45 * tSec), 2.5);
+      const step = Math.floor(tSec * 2.2) % 4;
+      const notes = [261.63, 329.63, 392.00, 349.23];
+      const f0 = notes[step];
+      raw = env * (0.62 * Math.sin(2 * Math.PI * f0 * tSec)
+                 + 0.25 * Math.sin(2 * Math.PI * 2 * f0 * tSec)
+                 + 0.13 * Math.sin(2 * Math.PI * 3 * f0 * tSec));
+    } else if (srcType === 'exam') {
+      // 2026 Exam Q1(b) scaled to [-1, 1] peak: (3 cos + 4 cos)/7
+      raw = (3 * Math.cos(2 * Math.PI * 260 * tSec) + 4 * Math.cos(2 * Math.PI * 650 * tSec)) / 7.0;
+    } else if (srcType === 'chirp') {
+      // Frequency sweeps from 300 Hz to 3200 Hz every 4 seconds to reveal aliasing clearly
+      const tau = tSec % 4.0;
+      const instPhase = 2 * Math.PI * (300 * tau + 0.5 * (2900 / 4.0) * tau * tau);
+      raw = 0.85 * Math.sin(instPhase);
+    }
+    return raw * gain;
+  }
+
+  function stopAudio() {
+    isAudioRunning = false;
+    btnAudioToggle.textContent = '\u25B6 Start Live Audio';
+    btnAudioToggle.classList.remove('danger');
+    if (scriptNode) { try { scriptNode.disconnect(); } catch (e) {} scriptNode = null; }
+    if (micSource) { try { micSource.disconnect(); } catch (e) {} micSource = null; }
+    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  }
+
+  async function startAudio() {
+    try {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      const sr = audioCtx.sampleRate;
+      const bufSize = 1024;
+      scriptNode = audioCtx.createScriptProcessor(bufSize, 1, 1);
+
+      if (pcmSource.value === 'mic') {
+        try {
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          micSource = audioCtx.createMediaStreamSource(micStream);
+          micSource.connect(scriptNode);
+        } catch (err) {
+          document.getElementById('pcmStatus').className = 'callout warn';
+          document.getElementById('pcmStatus').innerHTML = '<strong>Microphone unavailable:</strong> Browser denied mic access (common on local <code>file://</code>). Switched back to Dynamic Melody.';
+          pcmSource.value = 'speech';
+        }
+      }
+
+      scriptNode.onaudioprocess = function(e) {
+        const inBuf = e.inputBuffer.getChannelData(0);
+        const outBuf = e.outputBuffer.getChannelData(0);
+        const bits = parseInt(slBits.value, 10);
+        const targetFs = parseFloat(slFs.value);
+        const gain = parseFloat(slGain.value);
+        const useMu = chkMuLaw.checked;
+        const src = pcmSource.value;
+        const decRatio = Math.max(1, sr / targetFs);
+
+        for (let i = 0; i < outBuf.length; i++) {
+          const tSec = synthPhase / sr;
+          synthPhase++;
+          const x = (src === 'mic' && micStream) ? (inBuf[i] * gain * 2.5) : synthSignalAt(tSec, src, gain);
+          holdCounter += 1;
+          if (holdCounter >= decRatio) {
+            holdCounter -= decRatio;
+            heldSample = quantizeSample(x, bits, useMu);
+          }
+          const q = heldSample;
+          outBuf[i] = 0.28 * (listenOriginal ? Math.max(-1, Math.min(1, x)) : q);
+          // Subsample into visualization buffer (~12 kHz equivalent display)
+          if (i % 2 === 0) {
+            visOrig[visIdx] = x;
+            visQuant[visIdx] = q;
+            visIdx = (visIdx + 1) % VIS_N;
+          }
+        }
+      };
+      scriptNode.connect(audioCtx.destination);
+      isAudioRunning = true;
+      btnAudioToggle.textContent = '\u23F9 Stop Audio';
+      btnAudioToggle.classList.add('danger');
+    } catch (e) {
+      document.getElementById('pcmStatus').className = 'callout warn';
+      document.getElementById('pcmStatus').textContent = 'WebAudio error: ' + e.message;
+    }
+  }
+
+  btnAudioToggle.addEventListener('click', () => {
+    if (isAudioRunning) stopAudio();
+    else startAudio();
+  });
+  btnListenMode.addEventListener('click', () => {
+    listenOriginal = !listenOriginal;
+    btnListenMode.textContent = listenOriginal ? 'Hear: Original (Clean)' : 'Hear: Quantized';
+    btnListenMode.classList.toggle('active-toggle', listenOriginal);
+  });
+  pcmSource.addEventListener('change', () => {
+    if (isAudioRunning) { stopAudio(); startAudio(); }
+  });
+
+  // Presets for Tab 1
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.preset;
+      if (p === 'telephone') {
+        slBits.value = 8; slFs.value = 8000; slGain.value = 0.45; chkMuLaw.checked = true; pcmSource.value = 'speech';
+      } else if (p === 'quiet-fail') {
+        slBits.value = 4; slFs.value = 8000; slGain.value = 0.12; chkMuLaw.checked = false; pcmSource.value = 'speech';
+      } else if (p === 'quiet-rescue') {
+        slBits.value = 4; slFs.value = 8000; slGain.value = 0.12; chkMuLaw.checked = true; pcmSource.value = 'speech';
+      } else if (p === 'alias') {
+        slBits.value = 8; slFs.value = 2000; slGain.value = 0.75; chkMuLaw.checked = false; pcmSource.value = 'chirp';
+      }
+      updatePcmReadouts();
+    });
+  });
+
+  function updatePcmReadouts() {
+    const bits = parseInt(slBits.value, 10);
+    const fs = parseFloat(slFs.value);
+    const gain = parseFloat(slGain.value);
+    const useMu = chkMuLaw.checked;
+    const L = Math.pow(2, bits);
+    const dbfs = 20 * Math.log10(Math.max(1e-4, gain));
+    document.getElementById('valBits').textContent = bits + (bits === 1 ? ' bit (2 levels)' : ' bits (' + L + ' levels)');
+    document.getElementById('valFs').textContent = (fs / 1000).toFixed(1) + ' kHz';
+    document.getElementById('valGain').textContent = gain.toFixed(2) + ' (' + dbfs.toFixed(1) + ' dBFS)';
+    document.getElementById('mTheory').textContent = (6.02 * bits + 1.76).toFixed(1) + ' dB';
+    document.getElementById('mRate').textContent = ((bits * fs) / 1000).toFixed(1) + ' kbps';
+    document.getElementById('mNyquist').textContent = (fs / 2000).toFixed(2) + ' kHz';
+
+    // Compute analytical/empirical SQNR for current operating point
+    let sigPow = 0, errPow = 0;
+    const N = 1200;
+    const src = pcmSource.value === 'mic' ? 'speech' : pcmSource.value;
+    let clipped = false;
+    for (let i = 0; i < N; i++) {
+      const t = i / 12000;
+      const x = synthSignalAt(t, src, gain);
+      if (Math.abs(x) > 1.0) clipped = true;
+      const q = quantizeSample(x, bits, useMu);
+      sigPow += x * x;
+      errPow += (q - x) * (q - x);
+    }
+    const sqnrDb = 10 * Math.log10(Math.max(1e-9, sigPow) / Math.max(1e-12, errPow));
+    document.getElementById('mSqnr').textContent = sqnrDb.toFixed(1) + ' dB';
+
+    const clipBadge = document.getElementById('clipBadge');
+    const st = document.getElementById('pcmStatus');
+    if (clipped) {
+      clipBadge.textContent = 'OVERLOAD CLIPPING!';
+      clipBadge.style.color = '#DD2501';
+      st.className = 'callout warn';
+      st.innerHTML = '<strong>Overload distortion:</strong> Input exceeds &plusmn;1 full-scale range! Clipping error destroys SQNR immediately.';
+    } else if (fs < 2600 && (src === 'chirp' || src === 'speech')) {
+      clipBadge.textContent = 'Aliasing Active';
+      clipBadge.style.color = '#D97706';
+      st.className = 'callout warn';
+      st.innerHTML = '<strong>Nyquist violation (f<sub>s</sub>/2 = ' + (fs/2000).toFixed(2) + ' kHz):</strong> Spectral replicas overlap and fold high frequencies down into audible metallic artifacts!';
+    } else if (gain < 0.22 && !useMu && bits <= 6) {
+      clipBadge.textContent = 'Low-Level SQNR Loss';
+      clipBadge.style.color = '#DD2501';
+      st.className = 'callout warn';
+      st.innerHTML = '<strong>Quiet-signal penalty:</strong> Uniform step size &Delta; wastes most levels on unused amplitude range. Toggle <strong>&mu;-Law Companding</strong> to recover +10 to +20 dB SQNR!';
+    } else if (useMu && gain < 0.35) {
+      clipBadge.textContent = '\u03BC-Law Protected';
+      clipBadge.style.color = '#02893B';
+      st.className = 'callout good';
+      st.innerHTML = '<strong>Companding active (&mu;=255):</strong> Finer quantization steps near zero keep SQNR nearly flat across a 30+ dB dynamic range (ITU-T G.711 standard).';
+    } else {
+      clipBadge.textContent = 'Nominal Range';
+      clipBadge.style.color = '#02893B';
+      st.className = 'callout';
+      st.innerHTML = '<strong>6 dB/bit rule:</strong> Each extra bit doubles L = 2<sup>n</sup>, halves step size &Delta;, cuts quantization noise by 4&times;, and gains +6.02 dB SQNR.';
+    }
+  }
+
+  [slBits, slFs, slGain, chkMuLaw, pcmSource].forEach(el => el.addEventListener('input', () => {
+    updatePcmReadouts();
+    drawPcmPanels();
+  }));
+
+  function drawPcmPanels() {
+    // 1. Waveform canvas
+    const wInfo = setupCanvas(document.getElementById('cvPcmWave'));
+    const ctx = wInfo.ctx, W = wInfo.w, H = wInfo.h;
+    ctx.clearRect(0, 0, W, H);
+    const padL = 42, padR = 14, padT = 16, padB = 24;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const midY = padT + plotH / 2;
+
+    // Grid
+    ctx.strokeStyle = '#E6EEF5'; ctx.lineWidth = 1;
+    [-1, -0.5, 0, 0.5, 1].forEach(v => {
+      const y = midY - v * (plotH * 0.45);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+      ctx.fillStyle = '#64748B'; ctx.font = '11px sans-serif'; ctx.textAlign = 'right';
+      ctx.fillText(v.toFixed(1), padL - 6, y + 4);
+    });
+
+    // Build deterministic preview window when audio is stopped, or live buffer when running
+    const bits = parseInt(slBits.value, 10);
+    const fs = parseFloat(slFs.value);
+    const gain = parseFloat(slGain.value);
+    const useMu = chkMuLaw.checked;
+    const src = pcmSource.value === 'mic' ? 'speech' : pcmSource.value;
+
+    const N = 320;
+    const origArr = new Float32Array(N);
+    const quantArr = new Float32Array(N);
+    if (isAudioRunning) {
+      for (let i = 0; i < N; i++) {
+        const k = (visIdx - N + i + VIS_N) % VIS_N;
+        origArr[i] = visOrig[k];
+        quantArr[i] = visQuant[k];
+      }
+    } else {
+      const dur = 0.012; // 12 ms window
+      const dt = dur / N;
+      const tNow = (performance.now() * 0.0004) % 4.0;
+      const samplePeriod = 1.0 / fs;
+      let nextSampleT = -1;
+      let qHold = 0;
+      for (let i = 0; i < N; i++) {
+        const t = tNow + i * dt;
+        const x = synthSignalAt(t, src, gain);
+        if (i * dt >= nextSampleT) {
+          qHold = quantizeSample(x, bits, useMu);
+          nextSampleT += samplePeriod;
+        }
+        origArr[i] = x;
+        quantArr[i] = qHold;
+      }
+    }
+
+    // Clipping rails at +/- 1
+    ctx.strokeStyle = 'rgba(221,37,1,0.35)';
+    ctx.setLineDash([4, 4]);
+    [1, -1].forEach(v => {
+      const y = midY - v * (plotH * 0.45);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // Draw Error q[k]
+    ctx.strokeStyle = 'rgba(221,37,1,0.75)'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const px = padL + (i / (N - 1)) * plotW;
+      const err = Math.max(-1.1, Math.min(1.1, quantArr[i] - origArr[i]));
+      const py = midY - err * (plotH * 0.45);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Draw Original m(t)
+    ctx.strokeStyle = '#003E74'; ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const px = padL + (i / (N - 1)) * plotW;
+      const val = Math.max(-1.15, Math.min(1.15, origArr[i]));
+      const py = midY - val * (plotH * 0.45);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Draw Quantized staircase m_hat[k]
+    ctx.strokeStyle = '#02893B'; ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const px = padL + (i / (N - 1)) * plotW;
+      const py = midY - quantArr[i] * (plotH * 0.45);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // 2. Quantizer Transfer Staircase
+    const qInfo = setupCanvas(document.getElementById('cvQuantizer'));
+    const qx = qInfo.ctx, QW = qInfo.w, QH = qInfo.h;
+    qx.clearRect(0, 0, QW, QH);
+    const qPad = 34;
+    const qs = Math.min(QW - 2 * qPad, QH - 2 * qPad);
+    const ox = (QW - qs) / 2, oy = (QH - qs) / 2;
+    const mapX = v => ox + (v + 1) * 0.5 * qs;
+    const mapY = v => oy + (1 - v) * 0.5 * qs;
+
+    // Axes
+    qx.strokeStyle = '#CBD5E1'; qx.lineWidth = 1.2;
+    qx.strokeRect(ox, oy, qs, qs);
+    qx.beginPath(); qx.moveTo(ox, mapY(0)); qx.lineTo(ox + qs, mapY(0)); qx.stroke();
+    qx.beginPath(); qx.moveTo(mapX(0), oy); qx.lineTo(mapX(0), oy + qs); qx.stroke();
+
+    // Ideal y = x
+    qx.strokeStyle = '#94A3B8'; qx.setLineDash([4, 4]); qx.lineWidth = 1.4;
+    qx.beginPath(); qx.moveTo(mapX(-1), mapY(-1)); qx.lineTo(mapX(1), mapY(1)); qx.stroke();
+    qx.setLineDash([]);
+
+    // Active signal amplitude band highlight
+    const gClip = Math.min(1, gain);
+    qx.fillStyle = 'rgba(0, 145, 212, 0.08)';
+    qx.fillRect(mapX(-gClip), oy, mapX(gClip) - mapX(-gClip), qs);
+
+    // Transfer curve
+    qx.strokeStyle = '#0091D4'; qx.lineWidth = 2.2;
+    qx.beginPath();
+    const steps = 400;
+    for (let i = 0; i <= steps; i++) {
+      const xv = -1 + (2 * i) / steps;
+      const yv = quantizeSample(xv, bits, useMu);
+      if (i === 0) qx.moveTo(mapX(xv), mapY(yv));
+      else qx.lineTo(mapX(xv), mapY(yv));
+    }
+    qx.stroke();
+
+    qx.fillStyle = '#475569'; qx.font = '11px sans-serif'; qx.textAlign = 'center';
+    qx.fillText('Input x (normalized to \u00B11)', QW / 2, QH - 8);
+    qx.fillText(useMu ? '\u03BC-Law Non-Uniform Levels' : 'Uniform Step \u0394 = ' + (2 / Math.pow(2, bits)).toFixed(3), QW / 2, 16);
+
+    // 3. SQNR vs Input Level Curve (Uniform vs mu-Law)
+    const sInfo = setupCanvas(document.getElementById('cvSqnrCurve'));
+    const sx = sInfo.ctx, SW = sInfo.w, SH = sInfo.h;
+    sx.clearRect(0, 0, SW, SH);
+    const spL = 44, spR = 16, spT = 18, spB = 30;
+    const spW = SW - spL - spR, spH = SH - spT - spB;
+    const minDbIn = -36, maxDbIn = 0;
+    const minSq = 0, maxSq = Math.max(45, 6.02 * bits + 12);
+    const xMap = db => spL + ((db - minDbIn) / (maxDbIn - minDbIn)) * spW;
+    const yMap = sq => spT + spH - ((Math.max(minSq, Math.min(maxSq, sq)) - minSq) / (maxSq - minSq)) * spH;
+
+    // Grid
+    sx.strokeStyle = '#E6EEF5'; sx.lineWidth = 1;
+    for (let sq = 0; sq <= maxSq; sq += 15) {
+      const y = yMap(sq);
+      sx.beginPath(); sx.moveTo(spL, y); sx.lineTo(SW - spR, y); sx.stroke();
+      sx.fillStyle = '#64748B'; sx.font = '11px sans-serif'; sx.textAlign = 'right';
+      sx.fillText(sq + ' dB', spL - 6, y + 4);
+    }
+    [-36, -24, -12, 0].forEach(db => {
+      const x = xMap(db);
+      sx.beginPath(); sx.moveTo(x, spT); sx.lineTo(x, spT + spH); sx.stroke();
+      sx.fillStyle = '#64748B'; sx.textAlign = 'center';
+      sx.fillText(db + ' dB', x, SH - 10);
+    });
+
+    function evalSineSqnr(amp, b, muOn) {
+      let sp = 0, ep = 0;
+      const M = 240;
+      for (let k = 0; k < M; k++) {
+        const v = amp * Math.sin((2 * Math.PI * k) / M + 0.13);
+        const q = quantizeSample(v, b, muOn);
+        sp += v * v;
+        ep += (q - v) * (q - v);
+      }
+      return 10 * Math.log10(Math.max(1e-9, sp) / Math.max(1e-12, ep));
+    }
+
+    // Uniform curve
+    sx.strokeStyle = '#DD2501'; sx.lineWidth = 2.2;
+    sx.beginPath();
+    for (let db = minDbIn; db <= maxDbIn; db += 1.5) {
+      const amp = Math.pow(10, db / 20);
+      const sq = evalSineSqnr(amp, bits, false);
+      if (db === minDbIn) sx.moveTo(xMap(db), yMap(sq)); else sx.lineTo(xMap(db), yMap(sq));
+    }
+    sx.stroke();
+
+    // mu-Law curve
+    sx.strokeStyle = '#02893B'; sx.lineWidth = 2.4;
+    sx.beginPath();
+    for (let db = minDbIn; db <= maxDbIn; db += 1.5) {
+      const amp = Math.pow(10, db / 20);
+      const sq = evalSineSqnr(amp, bits, true);
+      if (db === minDbIn) sx.moveTo(xMap(db), yMap(sq)); else sx.lineTo(xMap(db), yMap(sq));
+    }
+    sx.stroke();
+
+    // Operating point dot
+    const curDb = Math.max(minDbIn, Math.min(0, 20 * Math.log10(Math.max(1e-4, gain))));
+    const curSq = evalSineSqnr(Math.min(1, gain), bits, useMu);
+    sx.fillStyle = '#002147';
+    sx.beginPath(); sx.arc(xMap(curDb), yMap(curSq), 5.5, 0, 2 * Math.PI); sx.fill();
+    sx.strokeStyle = '#FFFFFF'; sx.lineWidth = 2; sx.stroke();
+  }
+
+  // ===== TAB 2: FM & CLICK NOISE PHASOR =====
+  const slBeta = document.getElementById('slBeta');
+  const slW = document.getElementById('slW');
+  const slRho = document.getElementById('slRho');
+  const btnFmAnim = document.getElementById('btnFmAnim');
+  const btnFmReset = document.getElementById('btnFmReset');
+
+  let fmRunning = true;
+  let fmClickCount = 0;
+  let noiseI = 0, noiseQ = 0;
+  let prevAngle = 0;
+  let clickFlash = 0;
+  const phasorTrail = [];
+  const MAX_TRAIL = 110;
+
+  function gaussRand() {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  btnFmAnim.addEventListener('click', () => {
+    fmRunning = !fmRunning;
+    btnFmAnim.textContent = fmRunning ? '\u23F8 Pause Phasor' : '\u25B6 Resume Phasor';
+    btnFmAnim.classList.toggle('active-toggle', fmRunning);
+  });
+  btnFmReset.addEventListener('click', () => {
+    fmClickCount = 0;
+    phasorTrail.length = 0;
+    document.getElementById('mClicks').textContent = '0';
+  });
+
+  document.querySelectorAll('[data-fmpreset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.fmpreset;
+      if (p === 'nbfm') { slBeta.value = 0.3; slW.value = 10; slRho.value = 25; }
+      else if (p === 'broadcast') { slBeta.value = 5.0; slW.value = 15; slRho.value = 25; }
+      else if (p === 'threshold') { slBeta.value = 5.0; slW.value = 15; slRho.value = 4.5; }
+      else if (p === 'midterm') { slBeta.value = 2.5; slW.value = 10; slRho.value = 20; }
+      fmClickCount = 0;
+      phasorTrail.length = 0;
+      updateFmReadouts();
+    });
+  });
+
+  function fmSnrOutLinear(rho, beta) {
+    // High-SNR FM output SNR: 1.5 * beta^2 * rho (single-tone standard benchmark)
+    // Plus empirical Rice click-noise threshold term: clicks ~ exp(-rho / (2*(beta+1)))
+    const highSnr = 1.5 * beta * beta * rho;
+    // Carrier-to-noise ratio in Carson RF bandwidth B_T = 2W(beta+1): CNR = rho / (2*(beta+1))
+    const cnr = rho / (2 * (beta + 1));
+    // Smooth Rice-style threshold collapse when cnr drops below ~4-5 (rho ~ 10-15)
+    const clickPower = 18.0 * (beta + 1) * Math.exp(-1.15 * cnr);
+    const totalNoise = (1.0 / Math.max(1e-6, highSnr)) + clickPower;
+    return 1.0 / totalNoise;
+  }
+
+  function updateFmReadouts() {
+    const beta = parseFloat(slBeta.value);
+    const W = parseFloat(slW.value);
+    const rho = parseFloat(slRho.value);
+    const rhoDb = 10 * Math.log10(rho);
+    const deltaF = beta * W;
+    const carson = 2 * W * (beta + 1);
+    const gainDb = 10 * Math.log10(1.5 * beta * beta);
+
+    document.getElementById('valBeta').textContent = beta.toFixed(1);
+    document.getElementById('valW').textContent = W.toFixed(1) + ' kHz';
+    document.getElementById('valRho').textContent = rho.toFixed(1) + ' (' + rhoDb.toFixed(1) + ' dB)';
+    document.getElementById('mCarson').textContent = carson.toFixed(0) + ' kHz';
+    document.getElementById('mDeltaF').textContent = deltaF.toFixed(1) + ' kHz';
+    document.getElementById('mFmGain').textContent = (gainDb >= 0 ? '+' : '') + gainDb.toFixed(1) + ' dB';
+    document.getElementById('mClicks').textContent = String(fmClickCount);
+
+    const st = document.getElementById('fmStatus');
+    const cnr = rho / (2 * (beta + 1));
+    if (rho < 10 || cnr < 1.2) {
+      st.className = 'callout warn';
+      st.innerHTML = '<strong>Below FM threshold (&rho; = ' + rho.toFixed(1) + '):</strong> Noise phasor frequently exceeds carrier A<sub>c</sub>, dragging R(t) around the origin! Each 2&pi; wrap injects an impulsive spike ("click") that crashes SNR<sub>out</sub>.';
+    } else if (beta < 0.8) {
+      st.className = 'callout';
+      st.innerHTML = '<strong>Narrowband FM (&beta; = ' + beta.toFixed(1) + '):</strong> Bandwidth B<sub>T</sub> &approx; 2W matches DSB-SC, but SNR gain 1.5&beta;&sup2; is below 0 dB. Increase &beta; &gt; 1 for wideband FM SNR gain.';
+    } else {
+      st.className = 'callout good';
+      st.innerHTML = '<strong>Wideband FM above threshold (&beta; = ' + beta.toFixed(1) + ', &rho; = ' + rho.toFixed(1) + '):</strong> Trading ' + (carson / W).toFixed(1) + '&times; baseband bandwidth delivers ' + (gainDb >= 0 ? '+' : '') + gainDb.toFixed(1) + ' dB SNR gain over DSB-SC!';
+    }
+  }
+
+  [slBeta, slW, slRho].forEach(el => el.addEventListener('input', () => {
+    updateFmReadouts();
+    drawFmPanels();
+  }));
+
+  function stepPhasor() {
+    if (!fmRunning) return;
+    const rho = parseFloat(slRho.value);
+    const beta = parseFloat(slBeta.value);
+    // Carrier amplitude Ac = 1. Noise std scales inversely with sqrt(CNR)
+    // Scale visually so clicks occur clearly below rho ~ 10 and are rare above rho ~ 18
+    const effCnr = Math.max(0.28, rho / (1.5 + 0.55 * beta));
+    const sigma = 1.0 / Math.sqrt(2.0 * effCnr);
+    // Correlated OU process for smooth bandlimited noise trajectory
+    const alpha = 0.84;
+    const innov = Math.sqrt(1 - alpha * alpha) * sigma;
+    noiseI = alpha * noiseI + innov * gaussRand();
+    noiseQ = alpha * noiseQ + innov * gaussRand();
+
+    const rx = 1.0 + noiseI;
+    const ry = noiseQ;
+    const ang = Math.atan2(ry, rx);
+
+    // Detect branch-cut crossing at +/- pi (origin encirclement click!)
+    if ((prevAngle > 2.1 && ang < -2.1) || (prevAngle < -2.1 && ang > 2.1)) {
+      fmClickCount++;
+      clickFlash = 18;
+      document.getElementById('mClicks').textContent = String(fmClickCount);
+    }
+    prevAngle = ang;
+    if (clickFlash > 0) clickFlash--;
+
+    phasorTrail.push({ x: rx, y: ry, click: clickFlash > 12 });
+    if (phasorTrail.length > MAX_TRAIL) phasorTrail.shift();
+  }
+
+  function drawFmPanels() {
+    const beta = parseFloat(slBeta.value);
+    const rho = parseFloat(slRho.value);
+
+    // 1. FM Waveform
+    const fw = setupCanvas(document.getElementById('cvFmWave'));
+    const ctx = fw.ctx, W = fw.w, H = fw.h;
+    ctx.clearRect(0, 0, W, H);
+    const padL = 36, padR = 14, padT = 14, padB = 20;
+    const pW = W - padL - padR, pH = H - padT - padB;
+    const midY = padT + pH / 2;
+
+    ctx.strokeStyle = '#E6EEF5'; ctx.lineWidth = 1;
+    [-1, 0, 1].forEach(v => {
+      const y = midY - v * pH * 0.42;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    });
+
+    // Constant envelope rails
+    ctx.strokeStyle = 'rgba(2,137,59,0.35)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.3;
+    [1, -1].forEach(v => {
+      const y = midY - v * pH * 0.42;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    const N = 600;
+    // Message m(t) = cos(2*pi*t)
+    ctx.strokeStyle = '#0091D4'; ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const t = (2.0 * i) / N;
+      const m = Math.cos(2 * Math.PI * t);
+      const px = padL + (i / N) * pW;
+      const py = midY - m * pH * 0.42;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // FM waveform s(t) = cos(2*pi*11*t + beta*sin(2*pi*t))
+    ctx.strokeStyle = '#003E74'; ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const t = (2.0 * i) / N;
+      const s = Math.cos(2 * Math.PI * 10 * t + beta * Math.sin(2 * Math.PI * t));
+      const px = padL + (i / N) * pW;
+      const py = midY - s * pH * 0.42;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = '#02893B'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('Constant Envelope |s(t)| = A\u209C', W - padR - 4, padT + 12);
+
+    // 2. Live I-Q Phasor & Click Noise
+    const ph = setupCanvas(document.getElementById('cvPhasor'));
+    const px = ph.ctx, PW = ph.w, PH = ph.h;
+    px.clearRect(0, 0, PW, PH);
+    const cx = PW * 0.42, cy = PH * 0.52;
+    const scale = Math.min(PW, PH) * 0.30;
+
+    // Click flash background
+    if (clickFlash > 0) {
+      px.fillStyle = 'rgba(221, 37, 1, ' + (0.012 * clickFlash) + ')';
+      px.fillRect(0, 0, PW, PH);
+    }
+
+    // Axes
+    px.strokeStyle = '#CBD5E1'; px.lineWidth = 1.2;
+    px.beginPath(); px.moveTo(16, cy); px.lineTo(PW - 16, cy); px.stroke();
+    px.beginPath(); px.moveTo(cx, 16); px.lineTo(cx, PH - 16); px.stroke();
+
+    // Threshold circle around carrier tip (radius = Ac = 1)
+    px.strokeStyle = 'rgba(221,37,1,0.28)'; px.setLineDash([4, 4]); px.lineWidth = 1.4;
+    px.beginPath(); px.arc(cx + scale, cy, scale, 0, 2 * Math.PI); px.stroke();
+    px.setLineDash([]);
+
+    // Origin marker
+    px.fillStyle = '#DD2501';
+    px.beginPath(); px.arc(cx, cy, 4, 0, 2 * Math.PI); px.fill();
+    px.fillStyle = '#64748B'; px.font = '11px sans-serif'; px.textAlign = 'left';
+    px.fillText('Origin (0,0)', cx + 6, cy + 14);
+
+    // Trail
+    if (phasorTrail.length > 1) {
+      for (let i = 1; i < phasorTrail.length; i++) {
+        const a = phasorTrail[i - 1], b = phasorTrail[i];
+        const alpha = i / phasorTrail.length;
+        px.strokeStyle = b.click ? 'rgba(221,37,1,' + alpha + ')' : 'rgba(0,145,212,' + (0.65 * alpha) + ')';
+        px.lineWidth = b.click ? 2.6 : 1.6;
+        px.beginPath();
+        px.moveTo(cx + a.x * scale, cy - a.y * scale);
+        px.lineTo(cx + b.x * scale, cy - b.y * scale);
+        px.stroke();
+      }
+    }
+
+    // Carrier vector (0,0) -> (1,0)
+    px.strokeStyle = '#002147'; px.lineWidth = 3.0;
+    px.beginPath(); px.moveTo(cx, cy); px.lineTo(cx + scale, cy); px.stroke();
+    px.fillStyle = '#002147'; px.font = 'bold 12px sans-serif';
+    px.fillText('A\u209C', cx + scale * 0.45, cy - 8);
+
+    // Resultant vector
+    const curX = 1.0 + noiseI, curY = noiseQ;
+    px.strokeStyle = clickFlash > 0 ? '#DD2501' : '#02893B';
+    px.lineWidth = 2.6;
+    px.beginPath(); px.moveTo(cx, cy); px.lineTo(cx + curX * scale, cy - curY * scale); px.stroke();
+    px.fillStyle = clickFlash > 0 ? '#DD2501' : '#02893B';
+    px.beginPath(); px.arc(cx + curX * scale, cy - curY * scale, 5, 0, 2 * Math.PI); px.fill();
+
+    if (clickFlash > 0) {
+      px.fillStyle = '#DD2501'; px.font = 'bold 13px sans-serif'; px.textAlign = 'right';
+      px.fillText('2\u03C0 CLICK SPIKE!', PW - 16, 26);
+    }
+
+    // 3. SNR_out vs rho plot (dB vs dB)
+    const sn = setupCanvas(document.getElementById('cvFmSnr'));
+    const sx = sn.ctx, SW = sn.w, SH = sn.h;
+    sx.clearRect(0, 0, SW, SH);
+    const spL = 46, spR = 16, spT = 18, spB = 30;
+    const spW = SW - spL - spR, spH = SH - spT - spB;
+    const xMin = 3, xMax = 18; // rho in dB (2 to ~63)
+    const yMin = -5, yMax = 40; // SNR_out in dB
+    const mx = db => spL + ((db - xMin) / (xMax - xMin)) * spW;
+    const my = db => spT + spH - ((Math.max(yMin, Math.min(yMax, db)) - yMin) / (yMax - yMin)) * spH;
+
+    // Grid
+    sx.strokeStyle = '#E6EEF5'; sx.lineWidth = 1;
+    for (let y = 0; y <= 40; y += 10) {
+      sx.beginPath(); sx.moveTo(spL, my(y)); sx.lineTo(SW - spR, my(y)); sx.stroke();
+      sx.fillStyle = '#64748B'; sx.font = '11px sans-serif'; sx.textAlign = 'right';
+      sx.fillText(y + ' dB', spL - 6, my(y) + 4);
+    }
+    for (let x = 5; x <= 15; x += 5) {
+      sx.beginPath(); sx.moveTo(mx(x), spT); sx.lineTo(mx(x), spT + spH); sx.stroke();
+      sx.fillStyle = '#64748B'; sx.textAlign = 'center';
+      sx.fillText(x + ' dB', mx(x), SH - 10);
+    }
+
+    // Threshold shade (rho < 10 dB)
+    sx.fillStyle = 'rgba(221,37,1,0.07)';
+    sx.fillRect(spL, spT, mx(10) - spL, spH);
+    sx.fillStyle = '#DD2501'; sx.font = 'bold 10px sans-serif'; sx.textAlign = 'left';
+    sx.fillText('Threshold Cliff', spL + 5, spT + 13);
+
+    // Baseband / DSB-SC reference SNR_out = rho
+    sx.strokeStyle = '#02893B'; sx.setLineDash([5, 4]); sx.lineWidth = 2.0;
+    sx.beginPath();
+    sx.moveTo(mx(xMin), my(xMin));
+    sx.lineTo(mx(xMax), my(xMax));
+    sx.stroke();
+    sx.setLineDash([]);
+
+    // FM curve with threshold cliff
+    sx.strokeStyle = '#003E74'; sx.lineWidth = 2.6;
+    sx.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const rDb = xMin + ((xMax - xMin) * i) / 120;
+      const rLin = Math.pow(10, rDb / 10);
+      const outDb = 10 * Math.log10(Math.max(1e-4, fmSnrOutLinear(rLin, beta)));
+      if (i === 0) sx.moveTo(mx(rDb), my(outDb)); else sx.lineTo(mx(rDb), my(outDb));
+    }
+    sx.stroke();
+
+    // Current operating point
+    const curRDb = 10 * Math.log10(rho);
+    const curOutDb = 10 * Math.log10(Math.max(1e-4, fmSnrOutLinear(rho, beta)));
+    sx.fillStyle = '#DD2501';
+    sx.beginPath(); sx.arc(mx(curRDb), my(curOutDb), 5.5, 0, 2 * Math.PI); sx.fill();
+    sx.strokeStyle = '#fff'; sx.lineWidth = 2; sx.stroke();
+
+    sx.fillStyle = '#475569'; sx.font = '11px sans-serif'; sx.textAlign = 'center';
+    sx.fillText('Received SNR \u03C1 = P\u1D63/(N\u2080W) [dB]', spL + spW / 2, SH - 10);
+  }
+
+  function resizeAllCanvases() {
+    drawAll();
+  }
+  function drawAll() {
+    if (activeTab === 'pcm') drawPcmPanels();
+    else drawFmPanels();
+  }
+
+  // Main animation loop
+  function tick() {
+    if (activeTab === 'pcm') {
+      drawPcmPanels();
+    } else {
+      stepPhasor();
+      drawFmPanels();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  window.addEventListener('resize', resizeAllCanvases);
+  updatePcmReadouts();
+  updateFmReadouts();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

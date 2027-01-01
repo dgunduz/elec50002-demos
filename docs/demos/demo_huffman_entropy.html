@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 13 — Live Huffman Tree, Entropy &amp; KL Mismatch Sandbox</title>
+<style>
+  :root {
+    --navy:#002147; --blue:#003E74; --cyan:#0091D4; --teal:#0F766E;
+    --coral:#C83E2B; --amber:#D97706; --bg:#F8FAFC; --card:#FFFFFF;
+    --border:#D6E0EB; --text:#1A2433; --muted:#5C6B7A;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header {
+    background:linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #005A9C 100%);
+    color:#fff; padding:16px 24px; border-bottom:4px solid var(--cyan);
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  }
+  header h1 { font-size:1.2rem; font-weight:700; }
+  header .sub { font-size:0.84rem; color:#CBE2F2; margin-top:2px; }
+  .badge { background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); padding:4px 11px; border-radius:999px; font-size:0.76rem; font-weight:600; }
+  main { max-width:1420px; margin:0 auto; padding:18px 24px 28px; display:grid; grid-template-columns:360px 1fr; gap:18px; }
+  @media (max-width:980px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,33,71,0.05); }
+  .card h2 { font-size:0.95rem; color:var(--navy); border-bottom:2px solid #E6EEF6; padding-bottom:6px; margin-bottom:11px; }
+  textarea { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; font-size:0.88rem; font-family:inherit; resize:vertical; min-height:64px; margin-bottom:10px; }
+  .preset-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:11px; }
+  .pbtn { padding:5px 9px; font-size:0.74rem; font-weight:700; border-radius:5px; border:1px solid #C5D7E8; background:#F1F7FD; color:var(--blue); cursor:pointer; }
+  .pbtn:hover { background:#DCECF9; }
+  .pbtn.warn { background:#FEF2F0; border-color:#F5C2B8; color:var(--coral); }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+  .m { background:#F5F9FC; border:1px solid #DCE7F2; border-left:3px solid var(--blue); border-radius:6px; padding:7px 9px; }
+  .m.teal { border-left-color:var(--teal); }
+  .m.coral { border-left-color:var(--coral); }
+  .m.amber { border-left-color:var(--amber); }
+  .m .ml { font-size:0.69rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .m .mv { font-size:1.0rem; font-weight:800; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:2px; }
+  table { width:100%; border-collapse:collapse; font-size:0.8rem; margin-top:6px; }
+  th, td { padding:5px 7px; border-bottom:1px solid #E6EEF6; text-align:left; }
+  th { color:var(--navy); background:#F5F9FC; font-weight:700; }
+  .code-pill { background:#E6F4FA; color:var(--navy); padding:2px 6px; border-radius:4px; font-family:"SF Mono",Menlo,Consolas,monospace; font-weight:700; }
+  .callout { margin-top:11px; padding:10px 11px; border-radius:7px; background:#FFFBEB; border-left:4px solid var(--amber); font-size:0.8rem; color:#5A3800; line-height:1.4; }
+  .viz { display:flex; flex-direction:column; gap:15px; }
+  canvas { width:100%; display:block; background:#FCFDFE; border:1px solid #E1EAF2; border-radius:7px; }
+  .bits-box { background:#0F172A; color:#7DD3FC; font-family:"SF Mono",Menlo,Consolas,monospace; font-size:0.78rem; padding:10px 12px; border-radius:7px; word-break:break-all; max-height:85px; overflow-y:auto; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>IMPERIAL &middot; ELEC50002 Communications &middot; Lecture 13</h1>
+    <div class="sub">Interactive Entropy, Kraft Inequality, Live Huffman Tree Builder &amp; Mismatch Penalty Lab</div>
+  </div>
+  <div class="badge">Offline HTML5 / Canvas Lab</div>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Source Input &amp; Presets</h2>
+    <div class="preset-row">
+      <button class="pbtn" data-p="examS">2026 Exam Q3a (Source S)</button>
+      <button class="pbtn warn" data-p="examT">2026 Exam Q3a (S-code on T!)</button>
+      <button class="pbtn" data-p="dyadic">Dyadic (Exact H=1.75)</button>
+      <button class="pbtn" data-p="imperial">Text: "IMPERIAL EEE COMMS"</button>
+    </div>
+
+    <textarea id="txtInput">aaaabbbccd</textarea>
+    <div style="font-size:0.75rem;color:var(--muted);margin-bottom:8px;">Type any sentence/symbols above to rebuild the Huffman tree instantaneously!</div>
+
+    <div class="metrics">
+      <div class="m teal"><div class="ml">Source Entropy H(S)</div><div class="mv" id="mH">--</div></div>
+      <div class="m"><div class="ml">Avg Length L&#772;</div><div class="mv" id="mL">--</div></div>
+      <div class="m amber"><div class="ml">Efficiency &eta; = H / L&#772;</div><div class="mv" id="mEff">--</div></div>
+      <div class="m coral"><div class="ml">Kraft Sum &Sigma; 2<sup>&minus;l</sup></div><div class="mv" id="mKraft">1.000</div></div>
+    </div>
+
+    <div class="callout" id="callout">
+      <strong>2026 Exam Q3(a):</strong> Source S has P = {0.4, 0.3, 0.2, 0.1}, giving H(S) = 1.846 bits and optimal Huffman L&#772; = 1.90 bits (&eta; = 97.2%). Click <em>S-code on T</em> to see what happens when probabilities reverse!
+    </div>
+
+    <h2 style="margin-top:14px;">Codebook Table</h2>
+    <div style="max-height:240px;overflow-y:auto;">
+      <table>
+        <thead><tr><th>Sym</th><th>Prob p<sub>n</sub></th><th>Codeword</th><th>l<sub>n</sub></th><th>I(s<sub>n</sub>)</th></tr></thead>
+        <tbody id="tblBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="viz">
+    <div class="card">
+      <h2>Live Binary Huffman Tree (0 = Left Branch, 1 = Right Branch)</h2>
+      <canvas id="cvTree" height="365"></canvas>
+    </div>
+    <div class="card">
+      <h2>Encoded Bitstream &amp; Compression Comparison</h2>
+      <div id="bitStats" style="font-size:0.83rem;font-weight:700;color:var(--navy);margin-bottom:7px;"></div>
+      <div class="bits-box" id="bitStream"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function() {
+  const txtInput = document.getElementById('txtInput');
+  let mismatchMode = false;
+
+  function buildHuffman(freqList) {
+    if (freqList.length === 0) return { root: null, codes: {} };
+    if (freqList.length === 1) {
+      const n = { sym: freqList[0].sym, p: 1.0, left: null, right: null };
+      const codes = {}; codes[n.sym] = '0';
+      return { root: n, codes };
+    }
+    let nodes = freqList.map(f => ({ sym: f.sym, p: f.p, left: null, right: null }));
+    while (nodes.length > 1) {
+      nodes.sort((a, b) => a.p - b.p);
+      const a = nodes.shift();
+      const b = nodes.shift();
+      nodes.push({ sym: null, p: a.p + b.p, left: b, right: a });
+    }
+    const root = nodes[0];
+    const codes = {};
+    function dfs(node, prefix) {
+      if (!node) return;
+      if (node.sym !== null) { codes[node.sym] = prefix || '0'; return; }
+      dfs(node.left, prefix + '0');
+      dfs(node.right, prefix + '1');
+    }
+    dfs(root, '');
+    return { root, codes };
+  }
+
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 360));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(300, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawTree(root) {
+    const c = setupCanvas(document.getElementById('cvTree'));
+    const ctx = c.ctx, W = c.w, H = c.h;
+    ctx.clearRect(0, 0, W, H);
+    if (!root) return;
+
+    // Assign x-positions by inorder leaf traversal and depth by level
+    let leaves = 0, maxDepth = 0;
+    function measure(node, d) {
+      if (!node) return;
+      if (d > maxDepth) maxDepth = d;
+      if (node.sym !== null) { node._leafIdx = leaves++; return; }
+      measure(node.left, d + 1);
+      measure(node.right, d + 1);
+    }
+    measure(root, 0);
+
+    const padX = 36, padY = 34;
+    const stepX = leaves > 1 ? (W - 2 * padX) / (leaves - 1) : 0;
+    const stepY = maxDepth > 0 ? (H - 2 * padY) / maxDepth : 0;
+
+    function layout(node, d) {
+      if (!node) return 0;
+      node._y = padY + d * stepY;
+      if (node.sym !== null) {
+        node._x = leaves > 1 ? padX + node._leafIdx * stepX : W / 2;
+        return node._x;
+      }
+      const lx = layout(node.left, d + 1);
+      const rx = layout(node.right, d + 1);
+      node._x = 0.5 * (lx + rx);
+      return node._x;
+    }
+    layout(root, 0);
+
+    function drawEdges(node) {
+      if (!node || node.sym !== null) return;
+      [[node.left, '0', '#C83E2B'], [node.right, '1', '#003E74']].forEach(([ch, bit, col]) => {
+        if (!ch) return;
+        ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(node._x, node._y); ctx.lineTo(ch._x, ch._y); ctx.stroke();
+        const mx = 0.5 * (node._x + ch._x), my = 0.5 * (node._y + ch._y);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(mx, my, 9, 0, 2 * Math.PI); ctx.fill();
+        ctx.fillStyle = col; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(bit, mx, my);
+        drawEdges(ch);
+      });
+    }
+    drawEdges(root);
+
+    function drawNodes(node) {
+      if (!node) return;
+      if (node.sym !== null) {
+        const disp = node.sym === ' ' ? 'SPC' : node.sym;
+        ctx.fillStyle = '#ECFDF5'; ctx.strokeStyle = '#0F766E'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.roundRect(node._x - 24, node._y - 16, 48, 32, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#002147'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(disp, node._x, node._y - 5);
+        ctx.fillStyle = '#0F766E'; ctx.font = '10px sans-serif';
+        ctx.fillText(node.p.toFixed(2), node._x, node._y + 8);
+      } else {
+        ctx.fillStyle = '#EFF6FF'; ctx.strokeStyle = '#003E74'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(node._x, node._y, 16, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#002147'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(node.p.toFixed(2), node._x, node._y);
+        drawNodes(node.left);
+        drawNodes(node.right);
+      }
+    }
+    drawNodes(root);
+  }
+
+  function render() {
+    const str = txtInput.value || 'a';
+    const counts = {};
+    for (const ch of str) counts[ch] = (counts[ch] || 0) + 1;
+    const total = str.length;
+    const freqList = Object.keys(counts).map(k => ({ sym: k, p: counts[k] / total })).sort((a, b) => b.p - a.p);
+
+    // Build tree (if mismatchMode, use Exam S code {a:0, b:10, c:110, d:111} on current string!)
+    let root, codes;
+    if (mismatchMode) {
+      const sFreq = [{sym:'a',p:0.4},{sym:'b',p:0.3},{sym:'c',p:0.2},{sym:'d',p:0.1}];
+      const built = buildHuffman(sFreq);
+      root = built.root; codes = built.codes;
+    } else {
+      const built = buildHuffman(freqList);
+      root = built.root; codes = built.codes;
+    }
+
+    let H = 0, Lbar = 0, kraft = 0;
+    freqList.forEach(f => {
+      H += -f.p * Math.log2(f.p);
+      const cw = codes[f.sym] || '0';
+      Lbar += f.p * cw.length;
+      kraft += Math.pow(2, -cw.length);
+    });
+    const eff = Lbar > 0 ? (100 * H / Lbar) : 100;
+    const fixedBits = Math.max(1, Math.ceil(Math.log2(Math.max(2, freqList.length))));
+
+    document.getElementById('mH').textContent = H.toFixed(3) + ' b';
+    document.getElementById('mL').textContent = Lbar.toFixed(3) + ' b';
+    document.getElementById('mEff').textContent = eff.toFixed(1) + '%';
+    document.getElementById('mKraft').textContent = kraft.toFixed(3);
+
+    const tbody = document.getElementById('tblBody');
+    tbody.innerHTML = '';
+    freqList.forEach(f => {
+      const cw = codes[f.sym] || '?';
+      const disp = f.sym === ' ' ? '[space]' : f.sym;
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td><b>' + disp + '</b></td><td>' + f.p.toFixed(3) + '</td><td><span class="code-pill">' + cw + '</span></td><td>' + cw.length + '</td><td>' + (-Math.log2(f.p)).toFixed(2) + '</td>';
+      tbody.appendChild(tr);
+    });
+
+    // Encoded bitstream
+    let bits = '';
+    for (const ch of str) bits += (codes[ch] || '0');
+    const fixedTot = total * fixedBits;
+    const saved = ((1 - bits.length / fixedTot) * 100).toFixed(1);
+    document.getElementById('bitStats').textContent =
+      'Huffman: ' + bits.length + ' bits vs. Fixed (' + fixedBits + ' b/sym): ' + fixedTot + ' bits (' + (saved >= 0 ? saved + '% saved!' : Math.abs(saved) + '% WORSE due to mismatch!') + ')';
+    document.getElementById('bitStream').textContent = bits;
+
+    const cb = document.getElementById('callout');
+    if (mismatchMode) {
+      cb.innerHTML = '<strong>Mismatched Source Penalty (2026 Exam Q3a-iv):</strong> Applying S\'s Huffman tree to reversed source T inflates L&#772; from 1.90 to <strong>' + Lbar.toFixed(2) + ' bits/sym</strong> (efficiency crashes to ' + eff.toFixed(1) + '%) because frequent symbols got long codewords!';
+    } else if (Math.abs(Lbar - H) < 1e-4) {
+      cb.innerHTML = '<strong>Exact Shannon Limit Achieved (L&#772; = H(S))!</strong> Because every probability is a negative power of 2 (dyadic), l<sub>n</sub> = &minus;log<sub>2</sub>p<sub>n</sub> exactly!';
+    } else {
+      cb.innerHTML = '<strong>Huffman Optimality:</strong> Notice H(S) = ' + H.toFixed(3) + ' &le; L&#772; = ' + Lbar.toFixed(3) + ' &lt; H(S) + 1. Encoding blocks of K symbols pushes L&#772;<sub>K</sub>/K all the way down to H(S)!';
+    }
+
+    drawTree(root);
+  }
+
+  document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.p;
+    mismatchMode = false;
+    if (p === 'examS') txtInput.value = 'aaaabbbccd';
+    else if (p === 'examT') { txtInput.value = 'abbcccdddd'; mismatchMode = true; }
+    else if (p === 'dyadic') txtInput.value = 'aaaabbcd';
+    else if (p === 'imperial') txtInput.value = 'IMPERIAL EEE COMMUNICATIONS';
+    render();
+  }));
+  txtInput.addEventListener('input', () => { mismatchMode = false; render(); });
+  window.addEventListener('resize', render);
+  render();
+})();
+</script>
+</body>
+</html>

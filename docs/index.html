@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002: Communications — Interactive Visualizers | Imperial College London</title>
+<style>
+  :root {
+    --navy: #002147;
+    --blue: #003E74;
+    --cyan: #0091D4;
+    --ice: #EFF6FF;
+    --bg: #F8FAFC;
+    --card: #FFFFFF;
+    --slate: #1E293B;
+    --muted: #64748B;
+    --border: #CBD5E1;
+    --teal: #0F766E;
+    --amber: #B45309;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--slate);
+    line-height: 1.5;
+  }
+  header {
+    background: linear-gradient(125deg, var(--navy) 0%, #002D5E 68%, var(--blue) 100%);
+    color: #fff;
+    border-bottom: 4px solid var(--cyan);
+    padding: 26px 24px 24px;
+    position: relative;
+    overflow: hidden;
+  }
+  .header-inner {
+    max-width: 1160px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 2;
+  }
+  .header-wave {
+    position: absolute;
+    right: -20px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 420px;
+    height: 140px;
+    opacity: 0.16;
+    pointer-events: none;
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .wordmark {
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+  }
+  .wordmark span {
+    color: #93C5FD;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    font-size: 0.88rem;
+    margin-left: 10px;
+  }
+  .module-pill {
+    background: var(--cyan);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 4px 11px;
+    border-radius: 4px;
+    letter-spacing: 0.04em;
+  }
+  header h1 {
+    font-size: clamp(1.45rem, 2.6vw, 1.95rem);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    margin-bottom: 6px;
+  }
+  header p.subtitle {
+    color: #CBD5E1;
+    max-width: 780px;
+    font-size: 0.95rem;
+  }
+  .toolbar-wrap {
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .toolbar {
+    max-width: 1160px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .filter-btn {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--navy);
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .filter-btn:hover {
+    border-color: var(--cyan);
+    background: var(--ice);
+  }
+  .filter-btn.active {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+  }
+  .search-input {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 0.86rem;
+    min-width: 230px;
+    color: var(--slate);
+    background: var(--bg);
+  }
+  .search-input:focus {
+    outline: none;
+    border-color: var(--cyan);
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(0, 145, 212, 0.14);
+  }
+  main {
+    max-width: 1160px;
+    margin: 22px auto 44px;
+    padding: 0 24px;
+  }
+  .pillar-section {
+    margin-bottom: 30px;
+  }
+  .pillar-section.hidden {
+    display: none;
+  }
+  .pillar-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-left: 4px solid var(--navy);
+    padding-left: 12px;
+    margin-bottom: 14px;
+  }
+  .pillar-head h2 {
+    font-size: 1.12rem;
+    color: var(--navy);
+    font-weight: 800;
+  }
+  .pillar-range {
+    font-size: 0.82rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 16px;
+  }
+  .demo-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 3px rgba(0, 33, 71, 0.05);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  }
+  .demo-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 33, 71, 0.1);
+    border-color: var(--cyan);
+  }
+  .demo-card.hidden {
+    display: none;
+  }
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .lec-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lec-pill {
+    color: #fff;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 4px;
+    letter-spacing: 0.02em;
+  }
+  .week-label {
+    font-size: 0.76rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .feat-badge {
+    font-size: 0.71rem;
+    font-weight: 700;
+    color: var(--teal);
+    background: #F0FDFA;
+    border: 1px solid #99F6E4;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .demo-card h3 {
+    font-size: 1rem;
+    color: var(--navy);
+    margin-bottom: 6px;
+    line-height: 1.3;
+  }
+  .card-desc {
+    font-size: 0.85rem;
+    color: #475569;
+    margin-bottom: 12px;
+    flex: 1;
+  }
+  .tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 14px;
+  }
+  .tag {
+    font-size: 0.72rem;
+    color: var(--blue);
+    background: var(--ice);
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+  .card-actions {
+    display: flex;
+    align-items: center;
+  }
+  .launch-btn {
+    display: inline-block;
+    width: 100%;
+    text-align: center;
+    background: var(--navy);
+    color: #fff;
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 8px 12px;
+    border-radius: 6px;
+    transition: background 0.15s ease;
+  }
+  .launch-btn:hover {
+    background: var(--cyan);
+  }
+  .empty-state {
+    display: none;
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--muted);
+    background: #fff;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+  }
+  footer {
+    border-top: 1px solid var(--border);
+    background: #fff;
+    padding: 18px 24px;
+    text-align: center;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  @media (max-width: 640px) {
+    .search-input { width: 100%; min-width: 0; }
+    .card-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <svg class="header-wave" viewBox="0 0 420 140" fill="none" aria-hidden="true">
+    <path d="M0 70 Q26 10 52 70 T104 70 T156 70 T208 70 T260 70 T312 70 T364 70 T420 70" stroke="#0091D4" stroke-width="3"/>
+    <path d="M0 70 Q35 28 70 70 T140 70 T210 70 T280 70 T350 70 T420 70" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="5 5"/>
+  </svg>
+  <div class="header-inner">
+    <div class="brand-row">
+      <div class="wordmark">IMPERIAL <span>Department of Electrical and Electronic Engineering</span></div>
+      <div class="module-pill">ELEC50002 &middot; Spring 2026–2027</div>
+    </div>
+    <h1>Communications: Interactive HTML5 Visualizers</h1>
+    <p class="subtitle">Zero-install browser labs paired with all 16 lectures&mdash;drag sliders, test edge cases, and build physical intuition alongside the mathematics. Runs directly in your browser or embedded inside Canvas.</p>
+  </div>
+</header>
+
+<div class="toolbar-wrap">
+  <div class="toolbar">
+    <div class="filter-group" role="tablist" aria-label="Filter by module pillar">
+      <button class="filter-btn active" data-pillar="all" type="button">All 16 Demos</button> <button class="filter-btn" data-pillar="1" type="button">1. Foundations, Signals &amp; Noise</button> <button class="filter-btn" data-pillar="2" type="button">2. Analog Modulation &amp; Digitization</button> <button class="filter-btn" data-pillar="3" type="button">3. Modern Digital &amp; Wireless Comms</button> <button class="filter-btn" data-pillar="4" type="button">4. Information Theory, Coding &amp; AI</button>
+    </div>
+    <input id="searchBox" class="search-input" type="search" placeholder="Search demos (e.g. QAM, OFDM, Shannon)..." aria-label="Search interactive demos" />
+  </div>
+</div>
+
+<main>
+  <section class="pillar-section" data-pillar="1">
+    <div class="pillar-head" style="border-left-color:#002147;">
+      <h2>1. Foundations, Signals &amp; Noise</h2>
+      <span class="pillar-range">Lectures 1–5</span>
+    </div>
+    <div class="card-grid">
+      <article class="demo-card" data-pillar="1" data-search="lecture 1 l1 week 1 db &amp; wireless link budget explorer interactive link-budget waterfall with 5g urban macro, wi-fi 7, starlink leo, and voyager 1 presets—explore free-space path loss, thermal noise floor, snr, modulation order, and shannon capacity. db / dbm link budget 5g wi-fi 7 starlink voyager 1">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#002147;">Lecture 1</span>
+            <span class="week-label">Week 1</span>
+          </div>
+          
+        </div>
+        <h3>dB &amp; Wireless Link Budget Explorer</h3>
+        <p class="card-desc">Interactive link-budget waterfall with 5G Urban Macro, Wi-Fi 7, Starlink LEO, and Voyager 1 presets—explore free-space path loss, thermal noise floor, SNR, modulation order, and Shannon capacity.</p>
+        <div class="tag-row"><span class="tag">dB / dBm</span><span class="tag">Link Budget</span><span class="tag">5G</span><span class="tag">Wi-Fi 7</span><span class="tag">Starlink</span><span class="tag">Voyager 1</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_db_link_budget.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="1" data-search="lecture 2 l2 week 1 stochastic processes &amp; wss explorer accumulate live ensemble realizations, drag vertical time slices t1 and t2 to inspect marginal pdfs and joint scatter, and compare wide-sense stationary vs. non-stationary processes. stochastic processes wss autocorrelation ensemble">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#002147;">Lecture 2</span>
+            <span class="week-label">Week 1</span>
+          </div>
+          
+        </div>
+        <h3>Stochastic Processes &amp; WSS Explorer</h3>
+        <p class="card-desc">Accumulate live ensemble realizations, drag vertical time slices t1 and t2 to inspect marginal PDFs and joint scatter, and compare wide-sense stationary vs. non-stationary processes.</p>
+        <div class="tag-row"><span class="tag">Stochastic Processes</span><span class="tag">WSS</span><span class="tag">Autocorrelation</span><span class="tag">Ensemble</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_stochastic_processes.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="1" data-search="lecture 3 l3 week 2 autocorrelation &amp; lti psd visualizer pass random signals through delay-and-add comb, ideal low-pass, first-order rc, or bandpass filters and watch |h(f)|^2 sculpt the output psd and autocorrelation in real time. lti systems psd comb filter wiener-khinchin">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#002147;">Lecture 3</span>
+            <span class="week-label">Week 2</span>
+          </div>
+          
+        </div>
+        <h3>Autocorrelation &amp; LTI PSD Visualizer</h3>
+        <p class="card-desc">Pass random signals through Delay-and-Add Comb, Ideal Low-Pass, First-Order RC, or Bandpass filters and watch |H(f)|^2 sculpt the output PSD and autocorrelation in real time.</p>
+        <div class="tag-row"><span class="tag">LTI Systems</span><span class="tag">PSD</span><span class="tag">Comb Filter</span><span class="tag">Wiener-Khinchin</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_lti_psd_visualizer.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="1" data-search="lecture 4 l4 week 2 3d complex envelope, i/q &amp; phase-offset animator visualize the rotating 3d analytic helix, real passband floor projection, baseband vs. passband spectra, and carrier phase-offset i/q crosstalk live. complex envelope i/q hilbert phase offset">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#002147;">Lecture 4</span>
+            <span class="week-label">Week 2</span>
+          </div>
+          <span class="feat-badge">3D Interactive</span>
+        </div>
+        <h3>3D Complex Envelope, I/Q &amp; Phase-Offset Animator</h3>
+        <p class="card-desc">Visualize the rotating 3D analytic helix, real passband floor projection, baseband vs. passband spectra, and carrier phase-offset I/Q crosstalk live.</p>
+        <div class="tag-row"><span class="tag">Complex Envelope</span><span class="tag">I/Q</span><span class="tag">Hilbert</span><span class="tag">Phase Offset</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_complex_envelope_iq.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="1" data-search="lecture 5 l5 week 3 awgn, bandpass i/q &amp; rayleigh envelope explorer inspect passband-to-baseband noise psd folding, live circular 2d gaussian i/q scatter clouds, and empirical envelope &amp; phase histograms converging to rayleigh and uniform theory. awgn bandpass noise rayleigh i/q cloud">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#002147;">Lecture 5</span>
+            <span class="week-label">Week 3</span>
+          </div>
+          
+        </div>
+        <h3>AWGN, Bandpass I/Q &amp; Rayleigh Envelope Explorer</h3>
+        <p class="card-desc">Inspect passband-to-baseband noise PSD folding, live circular 2D Gaussian I/Q scatter clouds, and empirical envelope &amp; phase histograms converging to Rayleigh and Uniform theory.</p>
+        <div class="tag-row"><span class="tag">AWGN</span><span class="tag">Bandpass Noise</span><span class="tag">Rayleigh</span><span class="tag">I/Q Cloud</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_awgn_rayleigh_noise.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+    </div>
+  </section>
+  <section class="pillar-section" data-pillar="2">
+    <div class="pillar-head" style="border-left-color:#B45309;">
+      <h2>2. Analog Modulation &amp; Digitization</h2>
+      <span class="pillar-range">Lectures 6–7</span>
+    </div>
+    <div class="card-grid">
+      <article class="demo-card" data-pillar="2" data-search="lecture 6 l6 week 3 am, dsb-sc, ssb &amp; phase-error sandbox compare dsb-sc, standard am, and ssb waveforms and spectra; trigger am over-modulation (mu &gt; 1), coherent phase-error cos^2(phi) snr loss, and the envelope detector threshold cliff. am dsb-sc ssb phase error threshold">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#B45309;">Lecture 6</span>
+            <span class="week-label">Week 3</span>
+          </div>
+          
+        </div>
+        <h3>AM, DSB-SC, SSB &amp; Phase-Error Sandbox</h3>
+        <p class="card-desc">Compare DSB-SC, Standard AM, and SSB waveforms and spectra; trigger AM over-modulation (mu &gt; 1), coherent phase-error cos^2(phi) SNR loss, and the envelope detector threshold cliff.</p>
+        <div class="tag-row"><span class="tag">AM</span><span class="tag">DSB-SC</span><span class="tag">SSB</span><span class="tag">Phase Error</span><span class="tag">Threshold</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_analog_am_dsb.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="2" data-search="lecture 7 l7 week 4 live pcm quantizer, μ-law compander &amp; fm explorer two-tab webaudio lab: hear quantization noise, aliasing, and μ-law companding live on synthesized audio or your microphone, plus explore carson&#x27;s rule and fm click-noise phasor trajectories. pcm quantization companding fm carson&#x27;s rule">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#B45309;">Lecture 7</span>
+            <span class="week-label">Week 4</span>
+          </div>
+          <span class="feat-badge">Live Audio / Mic</span>
+        </div>
+        <h3>Live PCM Quantizer, μ-Law Compander &amp; FM Explorer</h3>
+        <p class="card-desc">Two-tab WebAudio lab: hear quantization noise, aliasing, and μ-law companding live on synthesized audio or your microphone, plus explore Carson&#x27;s rule and FM click-noise phasor trajectories.</p>
+        <div class="tag-row"><span class="tag">PCM</span><span class="tag">Quantization</span><span class="tag">Companding</span><span class="tag">FM</span><span class="tag">Carson&#x27;s Rule</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_webaudio_pcm_fm.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+    </div>
+  </section>
+  <section class="pillar-section" data-pillar="3">
+    <div class="pillar-head" style="border-left-color:#0091D4;">
+      <h2>3. Modern Digital &amp; Wireless Comms</h2>
+      <span class="pillar-range">Lectures 8–12</span>
+    </div>
+    <div class="card-grid">
+      <article class="demo-card" data-pillar="3" data-search="lecture 8 l8 week 4 pulse shaping, isi &amp; eye diagram lab compare rectangular, sinc, and raised-cosine pulses across roll-off alpha, channel cutoff, timing jitter, and 2-pam/4-pam while watching the eye diagram open or slam shut. pulse shaping nyquist isi raised cosine eye diagram">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#0091D4;">Lecture 8</span>
+            <span class="week-label">Week 4</span>
+          </div>
+          
+        </div>
+        <h3>Pulse Shaping, ISI &amp; Eye Diagram Lab</h3>
+        <p class="card-desc">Compare Rectangular, Sinc, and Raised-Cosine pulses across roll-off alpha, channel cutoff, timing jitter, and 2-PAM/4-PAM while watching the eye diagram open or slam shut.</p>
+        <div class="tag-row"><span class="tag">Pulse Shaping</span><span class="tag">Nyquist ISI</span><span class="tag">Raised Cosine</span><span class="tag">Eye Diagram</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_eye_diagram_isi.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="3" data-search="lecture 9 l9 week 5 matched filter convolution &amp; map threshold explorer animate time-reversed matched-filter convolution vs. mismatched filters to see peak snr at t = t, then shift priors and noise to visualize optimal map vs. ml decision boundaries and error tails. matched filter map / ml optimal detection q-function">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#0091D4;">Lecture 9</span>
+            <span class="week-label">Week 5</span>
+          </div>
+          
+        </div>
+        <h3>Matched Filter Convolution &amp; MAP Threshold Explorer</h3>
+        <p class="card-desc">Animate time-reversed matched-filter convolution vs. mismatched filters to see peak SNR at t = T, then shift priors and noise to visualize optimal MAP vs. ML decision boundaries and error tails.</p>
+        <div class="tag-row"><span class="tag">Matched Filter</span><span class="tag">MAP / ML</span><span class="tag">Optimal Detection</span><span class="tag">Q-Function</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_matched_filter_map.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="3" data-search="lecture 10 l10 week 5 signal-space geometry &amp; binary modulation explorer drag binary signal vectors s0 and s1 around an equal-eb circle to morph seamlessly between ask, bfsk, and bpsk with live awgn scatter clouds and ber waterfall curves. signal space bpsk bfsk ask ber">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#0091D4;">Lecture 10</span>
+            <span class="week-label">Week 5</span>
+          </div>
+          
+        </div>
+        <h3>Signal-Space Geometry &amp; Binary Modulation Explorer</h3>
+        <p class="card-desc">Drag binary signal vectors s0 and s1 around an equal-Eb circle to morph seamlessly between ASK, BFSK, and BPSK with live AWGN scatter clouds and BER waterfall curves.</p>
+        <div class="tag-row"><span class="tag">Signal Space</span><span class="tag">BPSK</span><span class="tag">BFSK</span><span class="tag">ASK</span><span class="tag">BER</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_signal_space_binary.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="3" data-search="lecture 11 l11 week 7 m-qam constellation, phase error &amp; ber sandbox explore bpsk, qpsk, 8-psk, 16-qam, and 64-qam constellations with live carrier phase rotation phi, gray vs. natural bit mapping, voronoi decision boundaries, and ser/ber curves. m-qam qpsk gray coding phase rotation voronoi">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#0091D4;">Lecture 11</span>
+            <span class="week-label">Week 7</span>
+          </div>
+          
+        </div>
+        <h3>M-QAM Constellation, Phase Error &amp; BER Sandbox</h3>
+        <p class="card-desc">Explore BPSK, QPSK, 8-PSK, 16-QAM, and 64-QAM constellations with live carrier phase rotation phi, Gray vs. Natural bit mapping, Voronoi decision boundaries, and SER/BER curves.</p>
+        <div class="tag-row"><span class="tag">M-QAM</span><span class="tag">QPSK</span><span class="tag">Gray Coding</span><span class="tag">Phase Rotation</span><span class="tag">Voronoi</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_qam_constellation_ber.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="3" data-search="lecture 12 l12 week 7 multipath fading &amp; ofdm cyclic prefix explorer watch multipath phasors create rayleigh/rician deep fades, then compare 64-subcarrier 16-qam ofdm with and without a cyclic prefix against single-carrier isi. multipath rayleigh fading ofdm cyclic prefix">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#0091D4;">Lecture 12</span>
+            <span class="week-label">Week 7</span>
+          </div>
+          
+        </div>
+        <h3>Multipath Fading &amp; OFDM Cyclic Prefix Explorer</h3>
+        <p class="card-desc">Watch multipath phasors create Rayleigh/Rician deep fades, then compare 64-subcarrier 16-QAM OFDM with and without a cyclic prefix against single-carrier ISI.</p>
+        <div class="tag-row"><span class="tag">Multipath</span><span class="tag">Rayleigh Fading</span><span class="tag">OFDM</span><span class="tag">Cyclic Prefix</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_wireless_fading_ofdm.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+    </div>
+  </section>
+  <section class="pillar-section" data-pillar="4">
+    <div class="pillar-head" style="border-left-color:#0F766E;">
+      <h2>4. Information Theory, Coding &amp; AI</h2>
+      <span class="pillar-range">Lectures 13–16</span>
+    </div>
+    <div class="card-grid">
+      <article class="demo-card" data-pillar="4" data-search="lecture 13 l13 week 8 huffman tree, entropy &amp; kl mismatch sandbox edit source symbol probabilities or type custom text to build optimal huffman trees live, compare average codeword length l-bar against shannon entropy h(s), and measure distribution-mismatch kl penalties. entropy huffman coding source coding kl divergence">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#0F766E;">Lecture 13</span>
+            <span class="week-label">Week 8</span>
+          </div>
+          
+        </div>
+        <h3>Huffman Tree, Entropy &amp; KL Mismatch Sandbox</h3>
+        <p class="card-desc">Edit source symbol probabilities or type custom text to build optimal Huffman trees live, compare average codeword length L-bar against Shannon entropy H(S), and measure distribution-mismatch KL penalties.</p>
+        <div class="tag-row"><span class="tag">Entropy</span><span class="tag">Huffman Coding</span><span class="tag">Source Coding</span><span class="tag">KL Divergence</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_huffman_entropy.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="4" data-search="lecture 14 l14 week 8 shannon capacity plane &amp; bsc/bec explorer plot uncoded bpsk/qpsk/16-qam/64-qam against the shannon spectral-efficiency boundary and -1.59 db limit, plus explore binary symmetric vs. binary erasure channel capacities. shannon limit channel capacity bsc / bec spectral efficiency">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#0F766E;">Lecture 14</span>
+            <span class="week-label">Week 8</span>
+          </div>
+          
+        </div>
+        <h3>Shannon Capacity Plane &amp; BSC/BEC Explorer</h3>
+        <p class="card-desc">Plot uncoded BPSK/QPSK/16-QAM/64-QAM against the Shannon spectral-efficiency boundary and -1.59 dB limit, plus explore Binary Symmetric vs. Binary Erasure channel capacities.</p>
+        <div class="tag-row"><span class="tag">Shannon Limit</span><span class="tag">Channel Capacity</span><span class="tag">BSC / BEC</span><span class="tag">Spectral Efficiency</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_shannon_capacity_plane.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="4" data-search="lecture 15 l15 week 9 (7,4) hamming encoder &amp; syndrome decoder encode 4-bit messages with generator matrix g, click any codeword bit to inject channel flips, inspect the 3-circle parity venn diagram, and watch syndrome s = r h^t pinpoint and correct errors. hamming (7,4) syndrome decoding channel coding gf(2)">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#0F766E;">Lecture 15</span>
+            <span class="week-label">Week 9</span>
+          </div>
+          
+        </div>
+        <h3>(7,4) Hamming Encoder &amp; Syndrome Decoder</h3>
+        <p class="card-desc">Encode 4-bit messages with generator matrix G, click any codeword bit to inject channel flips, inspect the 3-circle parity Venn diagram, and watch syndrome s = r H^T pinpoint and correct errors.</p>
+        <div class="tag-row"><span class="tag">Hamming (7,4)</span><span class="tag">Syndrome Decoding</span><span class="tag">Channel Coding</span><span class="tag">GF(2)</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_hamming_syndrome.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+      <article class="demo-card" data-pillar="4" data-search="lecture 16 l16 week 9 live ai autoencoder rediscovering qam train a neural encoder-decoder end-to-end right in your browser via live sgd over awgn and nonlinear power-amplifier channels, watching optimal constellations and voronoi boundaries emerge from scratch. ai-native comms autoencoder neural transceiver semantic comms">
+        <div class="card-top">
+          <div class="lec-meta">
+            <span class="lec-pill" style="background:#0F766E;">Lecture 16</span>
+            <span class="week-label">Week 9</span>
+          </div>
+          <span class="feat-badge">Live Neural Training</span>
+        </div>
+        <h3>Live AI Autoencoder Rediscovering QAM</h3>
+        <p class="card-desc">Train a neural encoder-decoder end-to-end right in your browser via live SGD over AWGN and nonlinear power-amplifier channels, watching optimal constellations and Voronoi boundaries emerge from scratch.</p>
+        <div class="tag-row"><span class="tag">AI-Native Comms</span><span class="tag">Autoencoder</span><span class="tag">Neural Transceiver</span><span class="tag">Semantic Comms</span></div>
+        <div class="card-actions">
+          <a class="launch-btn" href="demos/demo_autoencoder_qam.html">Launch Visualizer &rarr;</a>
+        </div>
+      </article>
+    </div>
+  </section>
+  <div id="emptyState" class="empty-state">No demos match your search. Clear the filter to view all 16 visualizers.</div>
+</main>
+
+<footer>
+  <strong>Imperial College London</strong> &middot; ELEC50002: Communications (Prof. Deniz Gunduz) &middot; Updated 01 Jan 2027
+</footer>
+
+<script>
+(function () {
+  const buttons = document.querySelectorAll('.filter-btn');
+  const searchBox = document.getElementById('searchBox');
+  const cards = document.querySelectorAll('.demo-card');
+  const sections = document.querySelectorAll('.pillar-section');
+  const emptyState = document.getElementById('emptyState');
+  let activePillar = 'all';
+
+  function applyFilters() {
+    const q = searchBox.value.trim().toLowerCase();
+    let visibleCount = 0;
+    cards.forEach((card) => {
+      const matchPillar = activePillar === 'all' || card.dataset.pillar === activePillar;
+      const matchQuery = !q || card.dataset.search.includes(q);
+      const show = matchPillar && matchQuery;
+      card.classList.toggle('hidden', !show);
+      if (show) visibleCount += 1;
+    });
+    sections.forEach((sec) => {
+      const anyVisible = sec.querySelectorAll('.demo-card:not(.hidden)').length > 0;
+      sec.classList.toggle('hidden', !anyVisible);
+    });
+    emptyState.style.display = visibleCount === 0 ? 'block' : 'none';
+  }
+
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      buttons.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      activePillar = btn.dataset.pillar;
+      applyFilters();
+    });
+  });
+  searchBox.addEventListener('input', applyFilters);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 5 — Interactive AWGN, Bandpass I/Q &amp; Rayleigh Envelope Explorer</title>
+<style>
+  :root {
+    --navy: #002147; --blue: #003E74; --cyan: #0091D4; --ice: #EFF6FF;
+    --bg: #F8FAFC; --slate: #1E293B; --muted: #64748B; --border: #CBD5E1;
+    --coral: #C83E2B; --teal: #0F766E; --amber: #D97706;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--slate); line-height: 1.4; }
+  header { background: var(--navy); color: #fff; padding: 13px 24px; border-bottom: 4px solid var(--cyan); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  header .brand { font-weight: 800; letter-spacing: 0.08em; font-size: 1.08rem; }
+  header .brand span { color: #7DD3FC; font-weight: 400; letter-spacing: 0; font-size: 0.88rem; margin-left: 10px; }
+  header .pill { background: var(--cyan); padding: 4px 10px; border-radius: 4px; font-size: 0.78rem; font-weight: 700; }
+  main { max-width: 1340px; margin: 16px auto; padding: 0 18px 26px; display: grid; grid-template-columns: 315px 1fr; gap: 16px; }
+  @media (max-width: 920px) { main { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,33,71,0.06); }
+  h2 { font-size: 0.92rem; color: var(--navy); margin-bottom: 9px; border-bottom: 2px solid var(--ice); padding-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
+  .control { margin-bottom: 12px; }
+  .control label { display: flex; justify-content: space-between; font-size: 0.81rem; font-weight: 600; margin-bottom: 3px; }
+  .control label > span:last-child { color: var(--cyan); font-family: ui-monospace, Menlo, monospace; }
+  sub, sup { line-height: 0; font-size: 0.72em; }
+  input[type=range] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+  .btn { flex: 1; border: none; padding: 8px 10px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; background: var(--cyan); color: #fff; }
+  .btn.sec { background: var(--navy); }
+  .grid-right { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .full-span { grid-column: 1 / -1; }
+  @media (max-width: 780px) { .grid-right { grid-template-columns: 1fr; } }
+  canvas { width: 100%; display: block; border-radius: 5px; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 720px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+  .metric { background: var(--ice); border-left: 4px solid var(--blue); border-radius: 6px; padding: 8px 11px; }
+  .metric .lbl { font-size: 0.69rem; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+  .metric .val { font-size: 1.08rem; font-weight: 800; color: var(--navy); font-family: ui-monospace, Menlo, monospace; }
+  .note { background: #FFFBEB; border-left: 4px solid var(--amber); padding: 9px 11px; border-radius: 5px; font-size: 0.79rem; color: #78350F; margin-top: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">IMPERIAL <span>ELEC50002 Communications · Lecture 5</span></div>
+  <div class="pill">AWGN, Bandpass I/Q Noise &amp; Rayleigh Envelope Explorer</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Bandpass AWGN Parameters</h2>
+    <div class="control">
+      <label><span>One-Sided Noise PSD N<sub>0</sub></span> <span id="v_n0">0.50 W/Hz</span></label>
+      <input type="range" id="n0" min="0.1" max="1.5" step="0.05" value="0.50">
+    </div>
+    <div class="control">
+      <label><span>Filter Half-Bandwidth B</span> <span id="v_B">1.00 Hz</span></label>
+      <input type="range" id="B" min="0.25" max="2.5" step="0.05" value="1.00">
+    </div>
+    <div class="control">
+      <label><span>Samples Added / Frame</span> <span id="v_spd">15</span></label>
+      <input type="range" id="spd" min="1" max="40" step="1" value="15">
+    </div>
+
+    <div class="btn-row">
+      <button class="btn" id="btn_play" onclick="togglePlay()">&#9724; Pause Sampling</button>
+      <button class="btn sec" onclick="resetSamples()">&#8635; Reset</button>
+    </div>
+
+    <div class="note">
+      <strong>Factor-of-2 Check:</strong> Passband AWGN has PSD <strong>N<sub>0</sub>/2</strong> across two bands of width 2B (total power <strong>2N<sub>0</sub>B</strong>). Folding onto baseband gives I &amp; Q components with PSD <strong>N<sub>0</sub></strong> and variance <strong>&sigma;&sup2; = 2N<sub>0</sub>B</strong> each!
+    </div>
+    <div class="note" style="background:#EFF6FF;border-left-color:var(--blue);color:var(--navy);margin-top:10px;">
+      <strong>Rayleigh Polar Law:</strong> For i.i.d. N(0, &sigma;&sup2;) noise (n<sub>I</sub>, n<sub>Q</sub>), the envelope R = &radic;(n<sub>I</sub>&sup2;+n<sub>Q</sub>&sup2;) peaks at <strong>r = &sigma;</strong> and phase &Theta; is completely uniform on [0, 2&pi;).
+    </div>
+  </section>
+
+  <section class="grid-right">
+    <div class="metrics full-span">
+      <div class="metric">
+        <div class="lbl">Passband Power P<sub>N</sub> = 2N<sub>0</sub>B</div>
+        <div class="val" id="m_pn">1.00 W</div>
+      </div>
+      <div class="metric" style="border-left-color:var(--cyan);">
+        <div class="lbl">I/Q Std Dev &sigma; = &radic;(2N<sub>0</sub>B)</div>
+        <div class="val" id="m_sig">1.00</div>
+      </div>
+      <div class="metric" style="border-left-color:var(--teal);">
+        <div class="lbl">Empirical Var(n<sub>I</sub>), Var(n<sub>Q</sub>)</div>
+        <div class="val" id="m_emp">—</div>
+      </div>
+      <div class="metric" style="border-left-color:var(--coral);">
+        <div class="lbl">Samples Collected</div>
+        <div class="val" id="m_cnt">0</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>2D Gaussian I–Q Cloud (n<sub>I</sub>, n<sub>Q</sub>) &amp; Live Phasor</span></h2>
+      <canvas id="c_cloud" height="225"></canvas>
+    </div>
+
+    <div class="card">
+      <h2><span>Passband S<sub>N</sub>(f) &rarr; Baseband S<sub>NI</sub>(f) = S<sub>NQ</sub>(f)</span></h2>
+      <canvas id="c_psd" height="225"></canvas>
+    </div>
+
+    <div class="card">
+      <h2><span>Envelope Histogram R = &radic;(n<sub>I</sub>&sup2;+n<sub>Q</sub>&sup2;) vs Rayleigh PDF</span></h2>
+      <canvas id="c_ray" height="205"></canvas>
+    </div>
+
+    <div class="card">
+      <h2><span>Phase Histogram &Theta; = arg(n<sub>I</sub>+jn<sub>Q</sub>) vs Uniform[0, 2&pi;)</span></h2>
+      <canvas id="c_phi" height="205"></canvas>
+    </div>
+  </section>
+</main>
+
+<script>
+let playing = true;
+const MAX_PTS = 3000;
+let ptsI = [], ptsQ = [], rs = [], phis = [];
+
+function randn() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function getParams() {
+  const n0 = parseFloat(document.getElementById('n0').value);
+  const B = parseFloat(document.getElementById('B').value);
+  const spd = parseInt(document.getElementById('spd').value);
+  const varN = 2 * n0 * B;
+  const sigma = Math.sqrt(varN);
+  return { n0, B, spd, varN, sigma };
+}
+
+function resetSamples() {
+  ptsI = []; ptsQ = []; rs = []; phis = [];
+  drawAll();
+}
+
+function togglePlay() {
+  playing = !playing;
+  document.getElementById('btn_play').innerHTML = playing ? '&#9724; Pause Sampling' : '&#9654; Resume Sampling';
+}
+
+function setupCanvas(id, h) {
+  const c = document.getElementById(id);
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth;
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+
+function drawAll() {
+  const { n0, B, spd, varN, sigma } = getParams();
+  document.getElementById('v_n0').textContent = n0.toFixed(2) + ' W/Hz';
+  document.getElementById('v_B').textContent = B.toFixed(2) + ' Hz';
+  document.getElementById('v_spd').textContent = spd;
+  document.getElementById('m_pn').textContent = varN.toFixed(2) + ' W';
+  document.getElementById('m_sig').textContent = sigma.toFixed(2);
+  document.getElementById('m_cnt').textContent = ptsI.length;
+
+  if (ptsI.length > 5) {
+    let sI = 0, sQ = 0;
+    for (let i = 0; i < ptsI.length; i++) { sI += ptsI[i]*ptsI[i]; sQ += ptsQ[i]*ptsQ[i]; }
+    document.getElementById('m_emp').textContent = (sI/ptsI.length).toFixed(2) + ', ' + (sQ/ptsQ.length).toFixed(2);
+  } else {
+    document.getElementById('m_emp').textContent = '—';
+  }
+
+  drawCloud(sigma);
+  drawPSD(n0, B, varN);
+  drawRayleigh(sigma);
+  drawPhase();
+}
+
+function drawCloud(sigma) {
+  const { ctx, w, h } = setupCanvas('c_cloud', 225);
+  const cx = w / 2, cy = h / 2;
+  const lim = 5.5;
+  const sc = (Math.min(w, h) * 0.44) / lim;
+
+  // Axes
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(16, cy); ctx.lineTo(w - 16, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 12); ctx.lineTo(cx, h - 12); ctx.stroke();
+
+  // 1-sigma and 2-sigma circles
+  [1, 2].forEach(k => {
+    ctx.save();
+    ctx.strokeStyle = k === 1 ? '#0091D4' : '#94A3B8';
+    ctx.lineWidth = k === 1 ? 1.5 : 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.arc(cx, cy, k * sigma * sc, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  });
+
+  // Scatter points
+  const start = Math.max(0, ptsI.length - 800);
+  ctx.fillStyle = 'rgba(0, 62, 116, 0.34)';
+  for (let i = start; i < ptsI.length; i++) {
+    const px = cx + ptsI[i] * sc, py = cy - ptsQ[i] * sc;
+    ctx.fillRect(px - 1.4, py - 1.4, 2.8, 2.8);
+  }
+
+  // Latest phasor vector
+  if (ptsI.length > 0) {
+    const xi = ptsI[ptsI.length - 1], xq = ptsQ[ptsQ.length - 1];
+    const px = cx + xi * sc, py = cy - xq * sc;
+    ctx.strokeStyle = '#C83E2B'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+    ctx.fillStyle = '#C83E2B';
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  ctx.fillStyle = '#002147'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText('n_I(t) →', w - 16, cy - 6);
+  ctx.textAlign = 'left';
+  ctx.fillText('↑ n_Q(t)', cx + 6, 20);
+  ctx.fillStyle = '#0091D4'; ctx.font = '600 10px sans-serif';
+  ctx.fillText('Dashed circles: 1σ & 2σ', 14, h - 10);
+}
+
+function drawPSD(n0, B, varN) {
+  const { ctx, w, h } = setupCanvas('c_psd', 225);
+  const pad = { l: 38, r: 16, t: 18, b: 22 };
+  const pw = w - pad.l - pad.r;
+  const hSub = (h - pad.t - pad.b - 22) / 2;
+  const fLim = 9.0, fc = 5.5, yMax = 1.75;
+  const xM = f => pad.l + pw * (f + fLim) / (2 * fLim);
+
+  // Top: Passband S_N(f) = N0/2
+  const y0Top = pad.t + hSub;
+  const yTop = v => y0Top - (v / yMax) * hSub;
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, y0Top); ctx.lineTo(w - pad.r, y0Top); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(xM(0), pad.t); ctx.lineTo(xM(0), y0Top); ctx.stroke();
+
+  ctx.fillStyle = 'rgba(0, 62, 116, 0.22)'; ctx.strokeStyle = '#003E74'; ctx.lineWidth = 2;
+  [-fc, fc].forEach(c0 => {
+    const xL = xM(c0 - B), xR = xM(c0 + B), yH = yTop(n0 / 2);
+    ctx.fillRect(xL, yH, xR - xL, y0Top - yH);
+    ctx.strokeRect(xL, yH, xR - xL, y0Top - yH);
+  });
+  ctx.fillStyle = '#002147'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(`Passband S_N(f): height N₀/2 = ${(n0/2).toFixed(2)}, Area = 2N₀B = ${varN.toFixed(2)}`, pad.l + 4, pad.t + 10);
+
+  // Bottom: Baseband S_NI(f) = N0
+  const y0Bot = h - pad.b;
+  const yBot = v => y0Bot - (v / yMax) * hSub;
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, y0Bot); ctx.lineTo(w - pad.r, y0Bot); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(xM(0), y0Bot - hSub); ctx.lineTo(xM(0), y0Bot); ctx.stroke();
+
+  ctx.fillStyle = 'rgba(0, 145, 212, 0.26)'; ctx.strokeStyle = '#0091D4'; ctx.lineWidth = 2;
+  const xL = xM(-B), xR = xM(B), yH = yBot(n0);
+  ctx.fillRect(xL, yH, xR - xL, y0Bot - yH);
+  ctx.strokeRect(xL, yH, xR - xL, y0Bot - yH);
+
+  ctx.fillStyle = '#0091D4'; ctx.font = 'bold 10px sans-serif';
+  ctx.fillText(`Baseband S_NI(f) = S_NQ(f): height N₀ = ${n0.toFixed(2)}, Area = 2N₀B = ${varN.toFixed(2)}`, pad.l + 4, y0Bot - hSub + 10);
+  ctx.fillStyle = '#64748B'; ctx.font = '9.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+  ctx.fillText('-B', xM(-B), h - 6); ctx.fillText('0', xM(0), h - 6); ctx.fillText('+B', xM(B), h - 6);
+}
+
+function drawRayleigh(sigma) {
+  const { ctx, w, h } = setupCanvas('c_ray', 205);
+  const pad = { l: 36, r: 14, t: 18, b: 28 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const rMax = Math.max(4.5, sigma * 4.0);
+  const peakTheory = Math.exp(-0.5) / sigma;
+  const yMax = peakTheory * 1.28;
+  const xM = r => pad.l + pw * r / rMax;
+  const yM = v => pad.t + ph * (1 - v / yMax);
+
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, h - pad.b); ctx.lineTo(w - pad.r, h - pad.b); ctx.stroke();
+
+  // Histogram
+  const bins = 26, bw = rMax / bins;
+  if (rs.length > 0) {
+    const counts = new Array(bins).fill(0);
+    rs.forEach(r => { const idx = Math.floor(r / bw); if (idx >= 0 && idx < bins) counts[idx]++; });
+    const pxBw = pw / bins;
+    ctx.fillStyle = 'rgba(0, 145, 212, 0.42)';
+    for (let i = 0; i < bins; i++) {
+      const dens = counts[i] / (rs.length * bw);
+      const y = yM(Math.min(yMax, dens));
+      ctx.fillRect(pad.l + i * pxBw + 1, y, pxBw - 2, h - pad.b - y);
+    }
+  }
+
+  // Exact Rayleigh PDF
+  ctx.strokeStyle = '#002147'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  for (let k = 0; k <= 120; k++) {
+    const r = (rMax * k) / 120;
+    const f = (r / (sigma * sigma)) * Math.exp(-(r * r) / (2 * sigma * sigma));
+    k === 0 ? ctx.moveTo(xM(r), yM(f)) : ctx.lineTo(xM(r), yM(f));
+  }
+  ctx.stroke();
+
+  // Mode marker at r = sigma
+  ctx.save();
+  ctx.strokeStyle = '#C83E2B'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(xM(sigma), h - pad.b); ctx.lineTo(xM(sigma), yM(peakTheory)); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#C83E2B'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(`Mode r = σ = ${sigma.toFixed(2)}`, xM(sigma) + 4, yM(peakTheory) + 4);
+
+  ctx.fillStyle = '#64748B'; ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'center';
+  for (let r = 0; r <= Math.floor(rMax); r++) ctx.fillText(r, xM(r), h - 10);
+}
+
+function drawPhase() {
+  const { ctx, w, h } = setupCanvas('c_phi', 205);
+  const pad = { l: 36, r: 14, t: 18, b: 28 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const unif = 1 / (2 * Math.PI);
+  const yMax = unif * 1.9;
+  const yM = v => pad.t + ph * (1 - v / yMax);
+
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, h - pad.b); ctx.lineTo(w - pad.r, h - pad.b); ctx.stroke();
+
+  const bins = 18, bw = (2 * Math.PI) / bins;
+  if (phis.length > 0) {
+    const counts = new Array(bins).fill(0);
+    phis.forEach(p => { const idx = Math.min(bins - 1, Math.floor(p / bw)); counts[idx]++; });
+    const pxBw = pw / bins;
+    ctx.fillStyle = 'rgba(15, 118, 110, 0.42)';
+    for (let i = 0; i < bins; i++) {
+      const dens = counts[i] / (phis.length * bw);
+      const y = yM(Math.min(yMax, dens));
+      ctx.fillRect(pad.l + i * pxBw + 1, y, pxBw - 2, h - pad.b - y);
+    }
+  }
+
+  // Theoretical Uniform 1/(2pi)
+  ctx.strokeStyle = '#002147'; ctx.lineWidth = 2.4; ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(pad.l, yM(unif)); ctx.lineTo(w - pad.r, yM(unif)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#002147'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText('Theory: f_Θ(θ) = 1/(2π) ≈ 0.159', w - pad.r - 4, yM(unif) - 6);
+
+  ctx.fillStyle = '#64748B'; ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'center';
+  [['0', 0], ['π/2', 0.25], ['π', 0.5], ['3π/2', 0.75], ['2π', 1]].forEach(([lbl, frac]) => {
+    ctx.fillText(lbl, pad.l + pw * frac, h - 10);
+  });
+}
+
+['n0', 'B'].forEach(id => document.getElementById(id).addEventListener('input', resetSamples));
+document.getElementById('spd').addEventListener('input', drawAll);
+window.addEventListener('resize', drawAll);
+
+function loop() {
+  if (playing) {
+    const { spd, sigma } = getParams();
+    for (let k = 0; k < spd; k++) {
+      const ni = sigma * randn();
+      const nq = sigma * randn();
+      ptsI.push(ni); ptsQ.push(nq);
+      rs.push(Math.hypot(ni, nq));
+      let ang = Math.atan2(nq, ni);
+      if (ang < 0) ang += 2 * Math.PI;
+      phis.push(ang);
+      if (ptsI.length > MAX_PTS) { ptsI.shift(); ptsQ.shift(); rs.shift(); phis.shift(); }
+    }
+    drawAll();
+  }
+  requestAnimationFrame(loop);
+}
+
+drawAll();
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 6 — Interactive AM, DSB-SC, SSB &amp; Phase-Error Sandbox</title>
+<style>
+  :root {
+    --navy: #002147; --blue: #003E74; --cyan: #0091D4; --ice: #EFF6FF;
+    --bg: #F8FAFC; --slate: #1E293B; --muted: #64748B; --border: #CBD5E1;
+    --coral: #C83E2B; --teal: #0F766E; --amber: #D97706;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--slate); line-height: 1.4; }
+  header { background: var(--navy); color: #fff; padding: 13px 24px; border-bottom: 4px solid var(--cyan); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  header .brand { font-weight: 800; letter-spacing: 0.08em; font-size: 1.08rem; }
+  header .brand span { color: #7DD3FC; font-weight: 400; letter-spacing: 0; font-size: 0.88rem; margin-left: 10px; }
+  header .pill { background: var(--cyan); padding: 4px 10px; border-radius: 4px; font-size: 0.78rem; font-weight: 700; }
+  main { max-width: 1340px; margin: 16px auto; padding: 0 18px 26px; display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
+  @media (max-width: 920px) { main { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,33,71,0.06); }
+  h2 { font-size: 0.92rem; color: var(--navy); margin-bottom: 9px; border-bottom: 2px solid var(--ice); padding-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
+  .modes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 13px; }
+  .mbtn { border: 1px solid var(--border); background: var(--bg); color: var(--navy); padding: 8px 10px; border-radius: 6px; font-size: 0.8rem; cursor: pointer; text-align: left; }
+  .mbtn strong { display: block; font-size: 0.82rem; }
+  .mbtn small { color: var(--muted); font-size: 0.72rem; }
+  .mbtn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .mbtn.active small { color: #BAE6FD; }
+  .control { margin-bottom: 11px; }
+  .control label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 3px; }
+  .control label > span:last-child { color: var(--cyan); font-family: ui-monospace, Menlo, monospace; }
+  .control.warn label > span:last-child { color: var(--coral); }
+  sub, sup { line-height: 0; font-size: 0.72em; }
+  input[type=range] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+  .control.warn input[type=range] { accent-color: var(--coral); }
+  .grid-right { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .full-span { grid-column: 1 / -1; }
+  @media (max-width: 780px) { .grid-right { grid-template-columns: 1fr; } }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 720px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+  .metric { background: var(--ice); border-left: 4px solid var(--blue); border-radius: 6px; padding: 8px 11px; }
+  .metric.warn { background: #FEF2F2; border-left-color: var(--coral); }
+  .metric .lbl { font-size: 0.69rem; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+  .metric .val { font-size: 1.08rem; font-weight: 800; color: var(--navy); font-family: ui-monospace, Menlo, monospace; }
+  canvas { width: 100%; display: block; border-radius: 5px; }
+  .note { background: #FFFBEB; border-left: 4px solid var(--amber); padding: 9px 11px; border-radius: 5px; font-size: 0.79rem; color: #78350F; margin-top: 10px; }
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+  .btn { flex: 1; border: none; padding: 8px 10px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; background: var(--navy); color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">IMPERIAL <span>ELEC50002 Communications · Lecture 6</span></div>
+  <div class="pill">Interactive AM, DSB-SC, SSB &amp; Phase-Error Sandbox</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Linear Analog Modulation</h2>
+    <div class="modes">
+      <button class="mbtn active" onclick="setMode('am', this)">
+        <strong>Standard (Full) AM</strong>
+        <small>s(t) = A[1 + &mu; cos(2&pi;f<sub>m</sub>t)] cos(2&pi;f<sub>c</sub>t) · BW = 2W</small>
+      </button>
+      <button class="mbtn" onclick="setMode('dsb', this)">
+        <strong>DSB-SC (Suppressed Carrier)</strong>
+        <small>s(t) = A m(t) cos(2&pi;f<sub>c</sub>t) · BW = 2W · Coherent Rx</small>
+      </button>
+      <button class="mbtn" onclick="setMode('ssb', this)">
+        <strong>USB-SSB (Single Sideband)</strong>
+        <small>s(t) = &frac12;A[m cos - m&#770; sin] · BW = W (half BW!)</small>
+      </button>
+    </div>
+
+    <h2><span>2. Parameters (Fixed P<sub>T</sub> = 1 W)</span></h2>
+    <div class="control" id="c_mu">
+      <label><span>AM Modulation Index &mu; = m<sub>p</sub>/A</span> <span id="v_mu">0.70</span></label>
+      <input type="range" id="mu" min="0.15" max="1.60" step="0.05" value="0.70">
+    </div>
+    <div class="control warn">
+      <label><span>Coherent Rx Phase Offset &phi;</span> <span id="v_phi">0&deg;</span></label>
+      <input type="range" id="phi" min="0" max="90" step="2" value="0">
+    </div>
+    <div class="control">
+      <label><span>Channel Baseband SNR (P<sub>T</sub> / N<sub>0</sub>W)</span> <span id="v_snr">20 dB</span></label>
+      <input type="range" id="snr" min="0" max="32" step="1" value="20">
+    </div>
+    <div class="btn-row">
+      <button class="btn" onclick="reseed()">&#8635; Refresh AWGN Realization</button>
+    </div>
+
+    <div class="note" id="insight"></div>
+  </section>
+
+  <section class="grid-right">
+    <div class="metrics full-span">
+      <div class="metric">
+        <div class="lbl">Bandwidth Occupied</div>
+        <div class="val" id="m_bw">2W</div>
+      </div>
+      <div class="metric">
+        <div class="lbl">Power Efficiency &eta;</div>
+        <div class="val" id="m_eff">19.7%</div>
+      </div>
+      <div class="metric" id="card_coh">
+        <div class="lbl">Coherent Output SNR</div>
+        <div class="val" id="m_coh">+12.9 dB</div>
+      </div>
+      <div class="metric" id="card_env">
+        <div class="lbl">Envelope Rx Status</div>
+        <div class="val" id="m_env">Clean (&mu;&le;1)</div>
+      </div>
+    </div>
+
+    <div class="card full-span">
+      <h2><span>Transmitted Passband Waveform s(t) &amp; True Envelope |s<sub>+</sub>(t)|</span> <span style="font-size:0.75rem;color:var(--muted);font-weight:500;">Normalized to identical transmit power P<sub>T</sub> = 1 W</span></h2>
+      <canvas id="c_wave" height="215"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>Demodulated Output: Coherent (Navy) vs Envelope (Coral)</h2>
+      <canvas id="c_demod" height="205"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>Passband Spectrum |S(f)| &amp; Efficiency vs &mu;</h2>
+      <canvas id="c_spec" height="205"></canvas>
+    </div>
+  </section>
+</main>
+
+<script>
+let mode = 'am';
+const N = 420;
+let noiseI = new Float64Array(N), noiseQ = new Float64Array(N);
+
+function randn() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function reseed() {
+  // Smooth low-pass filtered noise realizations for visual realism
+  let a = 0.82, xi = 0, xq = 0;
+  const s = Math.sqrt(1 - a * a);
+  for (let i = 0; i < N; i++) {
+    xi = a * xi + s * randn();
+    xq = a * xq + s * randn();
+    noiseI[i] = xi; noiseQ[i] = xq;
+  }
+  update();
+}
+
+function setMode(m, btn) {
+  mode = m;
+  document.querySelectorAll('.mbtn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById('c_mu').style.display = (m === 'am') ? 'block' : 'none';
+  update();
+}
+
+function setupCanvas(id, h) {
+  const c = document.getElementById(id);
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth;
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+
+function update() {
+  const mu = parseFloat(document.getElementById('mu').value);
+  const phiDeg = parseFloat(document.getElementById('phi').value);
+  const phi = phiDeg * Math.PI / 180;
+  const snrBbDb = parseFloat(document.getElementById('snr').value);
+  const snrBbLin = Math.pow(10, snrBbDb / 10);
+
+  document.getElementById('v_mu').textContent = mu.toFixed(2) + (mu > 1 ? ' (OVER-MOD!)' : '');
+  document.getElementById('v_phi').textContent = phiDeg.toFixed(0) + '°';
+  document.getElementById('v_snr').textContent = snrBbDb.toFixed(0) + ' dB';
+
+  const eff = (mode === 'am') ? (mu * mu) / (2 + mu * mu) : 1.0;
+  const cos2 = Math.cos(phi) * Math.cos(phi);
+  const snrCohLin = snrBbLin * eff * (mode === 'ssb' ? 1.0 : cos2);
+  const snrCohDb = snrCohLin > 1e-9 ? 10 * Math.log10(snrCohLin) : -99;
+
+  document.getElementById('m_bw').textContent = (mode === 'ssb') ? 'W (Half!)' : '2W';
+  document.getElementById('m_eff').textContent = (eff * 100).toFixed(1) + '%';
+  document.getElementById('m_coh').textContent = snrCohDb <= -60 ? '-∞ dB (Lost!)' : (snrCohDb >= 0 ? '+' : '') + snrCohDb.toFixed(1) + ' dB';
+
+  const cardCoh = document.getElementById('card_coh');
+  cardCoh.className = 'metric ' + (snrCohDb < 6 ? 'warn' : '');
+
+  const cardEnv = document.getElementById('card_env');
+  if (mode === 'am') {
+    if (mu > 1.001) {
+      document.getElementById('m_env').textContent = 'Distorted (μ>1)';
+      cardEnv.className = 'metric warn';
+    } else if (snrBbDb < 10) {
+      document.getElementById('m_env').textContent = 'Threshold Cliff!';
+      cardEnv.className = 'metric warn';
+    } else {
+      document.getElementById('m_env').textContent = 'Clean (μ≤1)';
+      cardEnv.className = 'metric';
+    }
+  } else {
+    document.getElementById('m_env').textContent = 'Fails (No Carrier)';
+    cardEnv.className = 'metric warn';
+  }
+
+  const ins = document.getElementById('insight');
+  if (mode === 'am') {
+    if (mu > 1) ins.innerHTML = `<strong>Over-Modulation (&mu; = ${mu.toFixed(2)} &gt; 1):</strong> 1 + &mu;m(t) goes negative, causing carrier phase flips! The envelope detector takes |1 + &mu;m(t)| and folds the valleys upward — severe audio distortion!`;
+    else if (snrBbDb < 10) ins.innerHTML = `<strong>Threshold Effect!</strong> At low SNR (${snrBbDb} dB), bandpass noise overwhelms carrier amplitude A; envelope detection breaks down nonlinearly while coherent detection stays linear.`;
+    else ins.innerHTML = `<strong>Standard AM (&mu; = ${mu.toFixed(2)}):</strong> Only <strong>${(eff*100).toFixed(1)}%</strong> of transmit power carries the message (${(10*Math.log10(eff)).toFixed(1)} dB penalty vs baseband), buying a dirt-cheap diode envelope detector!`;
+  } else if (mode === 'dsb') {
+    ins.innerHTML = `<strong>DSB-SC:</strong> 100% power efficiency (&SNR;<sub>out</sub> = &SNR;<sub>bb</sub> at &phi;=0&deg;), but envelope detection destroys the sign of m(t)! Drag <strong>&phi;</strong>: coherent SNR drops as <strong>cos&sup2;(&phi;) = ${cos2.toFixed(2)}</strong> (${cos2>1e-5?(10*Math.log10(cos2)).toFixed(1)+' dB':'-∞ dB'}).`;
+  } else {
+    ins.innerHTML = `<strong>USB-SSB:</strong> Uses half the bandwidth (<strong>W</strong>) with 100% power efficiency! For a single tone m(t)=cos(2&pi;f<sub>m</sub>t), USB-SSB is a pure shifted tone cos(2&pi;(f<sub>c</sub>+f<sub>m</sub>)t) — constant envelope!`;
+  }
+
+  drawWave(mu);
+  drawDemod(mu, phi, snrBbLin);
+  drawSpec(mu);
+}
+
+function drawWave(mu) {
+  const { ctx, w, h } = setupCanvas('c_wave', 215);
+  const pad = { l: 38, r: 16, t: 16, b: 24 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const cy = pad.t + ph / 2;
+  const fc = 12, fm = 1.0;
+
+  // Normalize amplitude so transmit power P_T = 1 W for every scheme!
+  const A_am = Math.sqrt(2 / (1 + 0.5 * mu * mu));
+  const A_dsb = 2.0; // E[(2 cos(fm) cos(fc))^2] = 4 * 0.5 * 0.5 = 1
+  const A_ssb = Math.SQRT2; // E[(sqrt(2) cos((fc+fm)t))^2] = 1
+  const ymax = 2.5;
+  const xM = i => pad.l + pw * i / (N - 1);
+  const yM = v => cy - (v / ymax) * (ph / 2);
+
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, cy); ctx.lineTo(w - pad.r, cy); ctx.stroke();
+
+  // Carrier waveform
+  ctx.strokeStyle = '#003E74'; ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const t = (i / (N - 1)) * 2.0;
+    const m = Math.cos(2 * Math.PI * fm * t);
+    let s = 0;
+    if (mode === 'am') s = A_am * (1 + mu * m) * Math.cos(2 * Math.PI * fc * t);
+    else if (mode === 'dsb') s = A_dsb * m * Math.cos(2 * Math.PI * fc * t);
+    else s = A_ssb * Math.cos(2 * Math.PI * (fc + fm) * t);
+    i === 0 ? ctx.moveTo(xM(i), yM(s)) : ctx.lineTo(xM(i), yM(s));
+  }
+  ctx.stroke();
+
+  // Upper envelope (coral)
+  ctx.strokeStyle = '#C83E2B'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const t = (i / (N - 1)) * 2.0;
+    const m = Math.cos(2 * Math.PI * fm * t);
+    let env = 0;
+    if (mode === 'am') env = Math.abs(A_am * (1 + mu * m));
+    else if (mode === 'dsb') env = Math.abs(A_dsb * m);
+    else env = A_ssb;
+    i === 0 ? ctx.moveTo(xM(i), yM(env)) : ctx.lineTo(xM(i), yM(env));
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = '#C83E2B'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText('— Envelope |s+(t)|', w - pad.r - 4, 15);
+  ctx.fillStyle = '#003E74';
+  ctx.fillText('— Passband s(t)', w - pad.r - 125, 15);
+}
+
+function drawDemod(mu, phi, snrBbLin) {
+  const { ctx, w, h } = setupCanvas('c_demod', 205);
+  const pad = { l: 34, r: 14, t: 22, b: 24 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const cy = pad.t + ph / 2;
+  const fm = 1.0;
+
+  // Noise std dev in baseband I/Q for P_T = 1: P_N_baseband = 1 / snrBbLin, so sigma_I = sigma_Q = sqrt(2 / snrBbLin) for DSB/AM (and sqrt(1/snrBbLin) for SSB)
+  const A_am = Math.sqrt(2 / (1 + 0.5 * mu * mu));
+  const sig = Math.sqrt((mode === 'ssb' ? 1.0 : 2.0) / snrBbLin);
+  const ymax = 2.6;
+  const xM = i => pad.l + pw * i / (N - 1);
+  const yM = v => cy - (Math.max(-ymax, Math.min(ymax, v)) / ymax) * (ph / 2);
+
+  ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, cy); ctx.lineTo(w - pad.r, cy); ctx.stroke();
+
+  // True scaled message (dashed grey)
+  ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const t = (i / (N - 1)) * 2.0;
+    const m = Math.cos(2 * Math.PI * fm * t);
+    i === 0 ? ctx.moveTo(xM(i), yM(m)) : ctx.lineTo(xM(i), yM(m));
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+
+  // Envelope detector output (coral)
+  ctx.strokeStyle = '#C83E2B'; ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const t = (i / (N - 1)) * 2.0;
+    const m = Math.cos(2 * Math.PI * fm * t);
+    const ni = sig * noiseI[i], nq = sig * noiseQ[i];
+    let envOut = 0;
+    if (mode === 'am') {
+      const r = Math.hypot(A_am * (1 + mu * m) + ni, nq);
+      envOut = (r - A_am) / (A_am * mu);
+    } else if (mode === 'dsb') {
+      const r = Math.hypot(2.0 * m + ni, nq);
+      envOut = r / 2.0 - 0.63;
+    } else {
+      const r = Math.hypot(Math.SQRT2 * Math.cos(2 * Math.PI * fm * t) + ni, Math.SQRT2 * Math.sin(2 * Math.PI * fm * t) + nq);
+      envOut = r - Math.SQRT2;
+    }
+    i === 0 ? ctx.moveTo(xM(i), yM(envOut)) : ctx.lineTo(xM(i), yM(envOut));
+  }
+  ctx.stroke();
+
+  // Coherent detector output (navy)
+  ctx.strokeStyle = '#002147'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const t = (i / (N - 1)) * 2.0;
+    const m = Math.cos(2 * Math.PI * fm * t);
+    const ni = sig * noiseI[i], nq = sig * noiseQ[i];
+    const nMix = ni * Math.cos(phi) + nq * Math.sin(phi);
+    let cohOut = 0;
+    if (mode === 'am') cohOut = (A_am * mu * m * Math.cos(phi) + nMix) / (A_am * mu);
+    else if (mode === 'dsb') cohOut = (2.0 * m * Math.cos(phi) + nMix) / 2.0;
+    else cohOut = Math.cos(2 * Math.PI * fm * t - phi) + nMix / Math.SQRT2;
+    i === 0 ? ctx.moveTo(xM(i), yM(cohOut)) : ctx.lineTo(xM(i), yM(cohOut));
+  }
+  ctx.stroke();
+
+  ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillStyle = '#64748B'; ctx.fillText('-- True m(t)', pad.l + 2, 13);
+  ctx.fillStyle = '#002147'; ctx.fillText('— Coherent Rx', pad.l + 80, 13);
+  ctx.fillStyle = '#C83E2B'; ctx.fillText('— Envelope Rx', pad.l + 175, 13);
+}
+
+function drawSpec(mu) {
+  const { ctx, w, h } = setupCanvas('c_spec', 205);
+  const split = Math.floor(w * 0.56);
+
+  // Left: Passband Spectrum around +fc (f > 0)
+  const pad = { l: 24, r: 10, t: 22, b: 26 };
+  const sw = split - pad.l - pad.r, sh = h - pad.t - pad.b;
+  const y0 = h - pad.b;
+  const xF = v => pad.l + sw * (v / 10.0); // fc at 5, sidebands at 3.5 and 6.5
+
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, y0); ctx.lineTo(split - pad.r, y0); ctx.stroke();
+
+  const drawImp = (fPos, height, col, lbl) => {
+    const x = xF(fPos);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 - height); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y0 - height, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = 'bold 9.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+    ctx.fillText(lbl, x, h - 10);
+  };
+
+  if (mode === 'am') {
+    const A_am = Math.sqrt(2 / (1 + 0.5 * mu * mu));
+    drawImp(5.0, A_am * 62, '#C83E2B', 'f_c (Carrier)');
+    drawImp(3.0, A_am * mu * 0.5 * 62, '#003E74', 'f_c-W');
+    drawImp(7.0, A_am * mu * 0.5 * 62, '#003E74', 'f_c+W');
+  } else if (mode === 'dsb') {
+    drawImp(3.0, 95, '#003E74', 'f_c-W');
+    drawImp(7.0, 95, '#003E74', 'f_c+W');
+    ctx.fillStyle = '#94A3B8'; ctx.font = '9.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('f_c (suppressed)', xF(5.0), h - 10);
+  } else {
+    drawImp(7.0, 125, '#0F766E', 'f_c+W (USB only)');
+    ctx.fillStyle = '#94A3B8'; ctx.font = '9.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('f_c', xF(5.0), h - 10);
+  }
+  ctx.fillStyle = '#002147'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('Positive-Freq Spectrum |S(f)|', pad.l + sw / 2, 13);
+
+  // Right: AM Power Efficiency curve mu^2 / (2 + mu^2)
+  const rx0 = split + 18, rx1 = w - 12, rw = rx1 - rx0;
+  const ry0 = 24, ry1 = h - 26, rh = ry1 - ry0;
+  const xM = m => rx0 + rw * (m / 1.0);
+  const yM = e => ry1 - rh * (e / 0.42);
+
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(rx0, ry1); ctx.lineTo(rx1, ry1); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(rx0, ry0); ctx.lineTo(rx0, ry1); ctx.stroke();
+
+  ctx.strokeStyle = '#003E74'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let k = 0; k <= 60; k++) {
+    const m = k / 60;
+    const e = (m * m) / (2 + m * m);
+    k === 0 ? ctx.moveTo(xM(m), yM(e)) : ctx.lineTo(xM(m), yM(e));
+  }
+  ctx.stroke();
+
+  const muClamp = Math.min(1.0, mu);
+  const eCur = (muClamp * muClamp) / (2 + muClamp * muClamp);
+  if (mode === 'am') {
+    ctx.fillStyle = '#C83E2B';
+    ctx.beginPath(); ctx.arc(xM(muClamp), yM(eCur), 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#002147'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('AM Efficiency (max 33.3%)', (rx0 + rx1) / 2, 13);
+  ctx.fillStyle = '#64748B'; ctx.font = '9.5px ui-monospace, monospace';
+  ctx.fillText('μ=0', rx0 + 8, h - 10);
+  ctx.fillText('μ=1', rx1 - 8, h - 10);
+}
+
+['mu', 'phi', 'snr'].forEach(id => document.getElementById(id).addEventListener('input', update));
+window.addEventListener('resize', update);
+reseed();
+</script>
+</body>
+</html>

@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 12 — Multipath Fading &amp; OFDM Cyclic Prefix Explorer</title>
+<style>
+  :root {
+    --navy:#002147; --blue:#003E74; --cyan:#0091D4; --teal:#0F766E;
+    --coral:#C83E2B; --amber:#D97706; --bg:#F8FAFC; --card:#FFFFFF;
+    --border:#D6E0EB; --text:#1A2433; --muted:#5C6B7A;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header {
+    background:linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #005A9C 100%);
+    color:#fff; padding:16px 24px; border-bottom:4px solid var(--cyan);
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  }
+  header h1 { font-size:1.2rem; font-weight:700; }
+  header .sub { font-size:0.84rem; color:#CBE2F2; margin-top:2px; }
+  .badge { background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); padding:4px 11px; border-radius:999px; font-size:0.76rem; font-weight:600; }
+  .tabs { display:flex; gap:10px; padding:12px 24px 0; background:#EAF0F6; border-bottom:1px solid var(--border); }
+  .tbtn { padding:9px 17px; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; background:transparent; color:var(--muted); font-size:0.9rem; font-weight:700; cursor:pointer; }
+  .tbtn.active { background:var(--bg); color:var(--navy); border-color:var(--border); position:relative; top:1px; }
+  main { max-width:1420px; margin:0 auto; padding:18px 24px 28px; }
+  .panel { display:none; }
+  .panel.active { display:grid; grid-template-columns:335px 1fr; gap:18px; }
+  @media (max-width:980px) { .panel.active { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,33,71,0.05); }
+  .card h2 { font-size:0.95rem; color:var(--navy); border-bottom:2px solid #E6EEF6; padding-bottom:6px; margin-bottom:11px; display:flex; justify-content:space-between; align-items:center; }
+  sub, sup { line-height:0; font-size:0.72em; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl-top { display:flex; justify-content:space-between; font-size:0.83rem; font-weight:600; color:var(--navy); margin-bottom:4px; }
+  .ctrl-val { color:var(--cyan); font-family:"SF Mono",Menlo,Consolas,monospace; font-weight:700; }
+  input[type=range] { width:100%; accent-color:var(--blue); cursor:pointer; }
+  .btn-row { display:flex; gap:8px; margin-bottom:12px; }
+  .btn { flex:1; padding:8px 10px; border-radius:7px; border:1px solid var(--blue); background:var(--blue); color:#fff; font-size:0.83rem; font-weight:700; cursor:pointer; }
+  .btn.sec { background:#fff; color:var(--navy); border-color:var(--border); }
+  .btn.teal { background:var(--teal); border-color:var(--teal); }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .m { background:#F5F9FC; border:1px solid #DCE7F2; border-left:3px solid var(--blue); border-radius:6px; padding:7px 9px; }
+  .m.teal { border-left-color:var(--teal); }
+  .m.coral { border-left-color:var(--coral); }
+  .m.amber { border-left-color:var(--amber); }
+  .m .ml { font-size:0.7rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .m .mv { font-size:1.0rem; font-weight:800; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:2px; }
+  .callout { margin-top:11px; padding:10px 11px; border-radius:7px; background:#FFFBEB; border-left:4px solid var(--amber); font-size:0.81rem; color:#5A3800; line-height:1.4; }
+  .callout.bad { background:#FEF2F0; border-left-color:var(--coral); color:#7F1D1D; }
+  .callout.good { background:#ECFDF5; border-left-color:var(--teal); color:#0B4F3A; }
+  .viz { display:flex; flex-direction:column; gap:15px; }
+  .viz-2 { display:grid; grid-template-columns:1fr 1fr; gap:15px; }
+  @media (max-width:850px) { .viz-2 { grid-template-columns:1fr; } }
+  canvas { width:100%; display:block; background:#FCFDFE; border:1px solid #E1EAF2; border-radius:7px; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:0.76rem; color:var(--muted); margin-top:6px; font-weight:600; }
+  .sw { width:11px; height:3px; border-radius:2px; display:inline-block; margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>IMPERIAL &middot; ELEC50002 Communications &middot; Lecture 12</h1>
+    <div class="sub">Multipath Rayleigh / Rician Fading Visualizer &amp; OFDM Cyclic Prefix / 1-Tap Equalizer Lab</div>
+  </div>
+  <div class="badge">Offline HTML5 / Canvas Lab</div>
+</header>
+
+<div class="tabs">
+  <button class="tbtn active" data-tab="fade">1. Multipath Phasor Sum &amp; Rayleigh / Rician Fading</button>
+  <button class="tbtn" data-tab="ofdm">2. Frequency-Selective Multipath &amp; OFDM Cyclic Prefix</button>
+</div>
+
+<main>
+  <!-- TAB 1: MULTIPATH FADING -->
+  <section id="tab-fade" class="panel active">
+    <div class="card">
+      <h2>Multipath Environment Controls</h2>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Number of NLOS Scatterers L</span><span class="ctrl-val" id="vPaths">10 paths</span></div>
+        <input type="range" id="slPaths" min="2" max="20" step="1" value="10">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Rician LOS K-Factor (0 = Rayleigh)</span><span class="ctrl-val" id="vK">0.0 (NLOS Rayleigh)</span></div>
+        <input type="range" id="slK" min="0" max="10" step="0.5" value="0">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Mobile Speed (Doppler Rate)</span><span class="ctrl-val" id="vSpeed">1.0&times;</span></div>
+        <input type="range" id="slSpeed" min="0.2" max="3.0" step="0.2" value="1.0">
+      </div>
+      <div class="btn-row">
+        <button class="btn teal" id="btnFadePlay">&#9208; Pause Motion</button>
+        <button class="btn sec" id="btnFadeReseed">New Environment</button>
+      </div>
+      <div class="metrics">
+        <div class="m coral"><div class="ml">Instantaneous Gain |h|&sup2;</div><div class="mv" id="mGainDb">0.0 dB</div></div>
+        <div class="m amber"><div class="ml">Deepest Fade Seen</div><div class="mv" id="mMinDb">0.0 dB</div></div>
+        <div class="m"><div class="ml">Channel Model</div><div class="mv" id="mModel">Rayleigh</div></div>
+        <div class="m teal"><div class="ml">Deep Fades (&lt; &minus;10 dB)</div><div class="mv" id="mFadePct">0%</div></div>
+      </div>
+      <div class="callout" id="fadeCall">
+        <strong>Rayleigh NLOS Fading (K = 0):</strong> As the user moves by just &lambda;/2 (~4 cm at 3.5 GHz), multipath phasors rotate and cancel—plunging received power into &minus;20 dB deep fades! Raise <strong>K-factor</strong> to add a strong direct LOS ray (Rician).
+      </div>
+    </div>
+
+    <div class="viz">
+      <div class="viz-2">
+        <div class="card">
+          <h2><span>Live Complex Phasor Sum h(t) = &Sigma; &alpha;<sub>&ell;</sub> e<sup>j&phi;<sub>&ell;</sub>(t)</sup></span></h2>
+          <canvas id="cvPhasor" height="260"></canvas>
+          <div class="legend">
+            <span><i class="sw" style="background:#0091D4"></i>Multipath ray chain</span>
+            <span><i class="sw" style="background:#C83E2B"></i>Resultant complex gain h(t)</span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Envelope Distribution |h| (Empirical vs. Rayleigh)</h2>
+          <canvas id="cvHist" height="260"></canvas>
+          <div class="legend">
+            <span><i class="sw" style="background:#003E74"></i>Measured |h| histogram</span>
+            <span><i class="sw" style="background:#C83E2B"></i>Rayleigh PDF (Lecture 5!)</span>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2><span>Received Channel Power 10 log<sub>10</sub>|h(t)|&sup2; (dB) as Receiver Moves</span></h2>
+        <canvas id="cvTrace" height="205"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#003E74"></i>Instantaneous power |h(t)|&sup2; (dB)</span>
+          <span><i class="sw" style="background:#C83E2B"></i>&minus;10 dB deep-fade threshold</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: OFDM & CYCLIC PREFIX -->
+  <section id="tab-ofdm" class="panel">
+    <div class="card">
+      <h2>OFDM Transceiver Controls (N = 64, 16-QAM)</h2>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Multipath Delay Spread L<sub>ch</sub> (taps)</span><span class="ctrl-val" id="vLch">5 taps</span></div>
+        <input type="range" id="slLch" min="1" max="12" step="1" value="5">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Cyclic Prefix Length L<sub>CP</sub> (samples)</span><span class="ctrl-val" id="vLcp">6 samples</span></div>
+        <input type="range" id="slLcp" min="0" max="12" step="1" value="6">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>AWGN SNR (dB)</span><span class="ctrl-val" id="vOfdmSnr">22 dB</span></div>
+        <input type="range" id="slOfdmSnr" min="8" max="32" step="1" value="22">
+      </div>
+      <div class="btn-row">
+        <button class="btn teal" id="btnNewCh">New Multipath Channel</button>
+      </div>
+      <div class="metrics">
+        <div class="m teal"><div class="ml">CP Condition (L<sub>CP</sub> &ge; L<sub>ch</sub>&minus;1)</div><div class="mv" id="mCpOk">SATISFIED</div></div>
+        <div class="m"><div class="ml">CP Overhead</div><div class="mv" id="mCpOh">8.6%</div></div>
+        <div class="m coral"><div class="ml">OFDM 16-QAM SER</div><div class="mv" id="mOfdmSer">0.0%</div></div>
+        <div class="m amber"><div class="ml">Single-Carrier SER (No Eq)</div><div class="mv" id="mScSer">--%</div></div>
+      </div>
+      <div class="callout good" id="ofdmCall">
+        <strong>Cyclic Prefix protects orthogonality!</strong> Because <i>L</i><sub>CP</sub> &ge; <i>L</i><sub>ch</sub> &minus; 1, multipath convolution becomes circular and 1-tap FFT equalization <i>Y</i>[<i>k</i>]/<i>H</i>[<i>k</i>] recovers a crystal-clear 16-QAM grid! Try dropping <i>L</i><sub>CP</sub> below <i>L</i><sub>ch</sub> &minus; 1 to watch ISI + ICI shatter the constellation!
+      </div>
+    </div>
+
+    <div class="viz">
+      <div class="card">
+        <h2>Frequency-Selective Channel |H[k]| Across N = 64 Orthogonal OFDM Subcarriers</h2>
+        <canvas id="cvOfdmH" height="210"></canvas>
+      </div>
+      <div class="viz-2">
+        <div class="card">
+          <h2>Single-Carrier 16-QAM (No Multi-Tap Eq.)</h2>
+          <canvas id="cvScConst" height="260"></canvas>
+        </div>
+        <div class="card">
+          <h2>OFDM + CP + 1-Tap FFT Equalizer (Y[k]/H[k])</h2>
+          <canvas id="cvOfdmConst" height="260"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function() {
+  const tbtns = document.querySelectorAll('.tbtn');
+  const panels = { fade: document.getElementById('tab-fade'), ofdm: document.getElementById('tab-ofdm') };
+  let activeTab = 'fade';
+  tbtns.forEach(b => b.addEventListener('click', () => {
+    activeTab = b.dataset.tab;
+    tbtns.forEach(x => x.classList.toggle('active', x === b));
+    Object.keys(panels).forEach(k => panels[k].classList.toggle('active', k === activeTab));
+    if (activeTab === 'ofdm') runOfdm();
+  }));
+
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 220));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(240, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+  function gaussRand() {
+    let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  // ===== TAB 1: MULTIPATH FADING =====
+  const slPaths = document.getElementById('slPaths');
+  const slK = document.getElementById('slK');
+  const slSpeed = document.getElementById('slSpeed');
+  const btnFadePlay = document.getElementById('btnFadePlay');
+  const btnFadeReseed = document.getElementById('btnFadeReseed');
+
+  let fadeRunning = true, simT = 0;
+  let scatterers = [];
+  const traceDb = [];
+  const histBins = new Float32Array(25);
+  let totalHist = 0, fadeCount = 0, minDbSeen = 0;
+
+  function seedScatterers() {
+    scatterers = [];
+    for (let i = 0; i < 20; i++) {
+      scatterers.push({
+        aoa: Math.random() * 2 * Math.PI,
+        phi0: Math.random() * 2 * Math.PI,
+        amp: 0.7 + 0.6 * Math.random()
+      });
+    }
+    traceDb.length = 0;
+    histBins.fill(0); totalHist = 0; fadeCount = 0; minDbSeen = 0;
+  }
+  seedScatterers();
+
+  btnFadePlay.addEventListener('click', () => {
+    fadeRunning = !fadeRunning;
+    btnFadePlay.textContent = fadeRunning ? '\u23F8 Pause Motion' : '\u25B6 Resume Motion';
+  });
+  btnFadeReseed.addEventListener('click', seedScatterers);
+  [slPaths, slK].forEach(el => el.addEventListener('input', () => { histBins.fill(0); totalHist = 0; fadeCount = 0; minDbSeen = 0; }));
+
+  function stepFading() {
+    const L = parseInt(slPaths.value, 10);
+    const K = parseFloat(slK.value);
+    const spd = parseFloat(slSpeed.value);
+    document.getElementById('vPaths').textContent = L + ' paths';
+    document.getElementById('vK').textContent = K === 0 ? '0.0 (NLOS Rayleigh)' : K.toFixed(1) + ' (Rician LOS)';
+    document.getElementById('vSpeed').textContent = spd.toFixed(1) + '\u00D7';
+    document.getElementById('mModel').textContent = K === 0 ? 'Rayleigh' : 'Rician (K=' + K.toFixed(1) + ')';
+
+    if (fadeRunning) simT += 0.038 * spd;
+
+    // Normalize total average power E[|h|^2] = 1
+    // LOS power = K/(K+1), NLOS power = 1/(K+1)
+    const losAmp = Math.sqrt(K / (K + 1));
+    let nlosPower = 0;
+    for (let i = 0; i < L; i++) nlosPower += scatterers[i].amp * scatterers[i].amp;
+    const nlosScale = Math.sqrt((1.0 / (K + 1)) / Math.max(1e-6, nlosPower));
+
+    let hx = losAmp, hy = 0;
+    const chain = [[0, 0]];
+    if (losAmp > 0) chain.push([hx, hy]);
+    for (let i = 0; i < L; i++) {
+      const s = scatterers[i];
+      const ang = s.phi0 + simT * Math.cos(s.aoa) * 2.5;
+      const a = s.amp * nlosScale;
+      hx += a * Math.cos(ang);
+      hy += a * Math.sin(ang);
+      chain.push([hx, hy]);
+    }
+    const env = Math.hypot(hx, hy);
+    const db = 20 * Math.log10(Math.max(1e-3, env));
+
+    if (fadeRunning) {
+      traceDb.push(db);
+      if (traceDb.length > 220) traceDb.shift();
+      const b = Math.min(24, Math.floor((env / 2.5) * 25));
+      histBins[b]++; totalHist++;
+      if (db < -10) fadeCount++;
+      if (db < minDbSeen) minDbSeen = db;
+    }
+
+    document.getElementById('mGainDb').textContent = (db >= 0 ? '+' : '') + db.toFixed(1) + ' dB';
+    document.getElementById('mMinDb').textContent = minDbSeen.toFixed(1) + ' dB';
+    document.getElementById('mFadePct').textContent = totalHist > 0 ? ((100 * fadeCount) / totalHist).toFixed(1) + '%' : '0%';
+
+    // 1. Phasor Chain
+    const pC = setupCanvas(document.getElementById('cvPhasor'));
+    const px = pC.ctx, PW = pC.w, PH = pC.h;
+    px.clearRect(0, 0, PW, PH);
+    const cx = PW / 2, cy = PH / 2, sc = Math.min(PW, PH) * 0.27;
+
+    px.strokeStyle = '#E2E8F0'; px.lineWidth = 1;
+    px.beginPath(); px.moveTo(12, cy); px.lineTo(PW - 12, cy); px.stroke();
+    px.beginPath(); px.moveTo(cx, 12); px.lineTo(cx, PH - 12); px.stroke();
+    px.setLineDash([4, 4]); px.beginPath(); px.arc(cx, cy, sc, 0, 2 * Math.PI); px.stroke(); px.setLineDash([]);
+
+    // Multipath chain
+    px.strokeStyle = '#0091D4'; px.lineWidth = 2.0;
+    px.beginPath();
+    chain.forEach((pt, idx) => {
+      const x = cx + pt[0] * sc, y = cy - pt[1] * sc;
+      if (idx === 0) px.moveTo(x, y); else px.lineTo(x, y);
+    });
+    px.stroke();
+
+    // Resultant vector
+    px.strokeStyle = '#C83E2B'; px.lineWidth = 3.0;
+    px.beginPath(); px.moveTo(cx, cy); px.lineTo(cx + hx * sc, cy - hy * sc); px.stroke();
+    px.fillStyle = '#C83E2B';
+    px.beginPath(); px.arc(cx + hx * sc, cy - hy * sc, 5, 0, 2 * Math.PI); px.fill();
+
+    // 2. Histogram vs Rayleigh PDF (2r * exp(-r^2) for E[r^2]=1)
+    const hC = setupCanvas(document.getElementById('cvHist'));
+    const gx = hC.ctx, GW = hC.w, GH = hC.h;
+    gx.clearRect(0, 0, GW, GH);
+    const pL = 32, pR = 12, pT = 16, pB = 24;
+    const gw = GW - pL - pR, gh = GH - pT - pB;
+    const binW = gw / 25;
+    const dr = 2.5 / 25;
+    for (let i = 0; i < 25; i++) {
+      const pdfVal = totalHist > 0 ? histBins[i] / (totalHist * dr) : 0;
+      const bh = Math.min(gh, (pdfVal / 1.5) * gh);
+      gx.fillStyle = 'rgba(0,62,116,0.55)';
+      gx.fillRect(pL + i * binW + 1, GH - pB - bh, binW - 2, bh);
+    }
+    // Rayleigh curve f(r) = 2r * exp(-r^2)
+    gx.strokeStyle = '#C83E2B'; gx.lineWidth = 2.3;
+    gx.beginPath();
+    for (let i = 0; i <= 100; i++) {
+      const r = (2.5 * i) / 100;
+      const f = 2 * r * Math.exp(-r * r);
+      const x = pL + (r / 2.5) * gw, y = GH - pB - (f / 1.5) * gh;
+      if (i === 0) gx.moveTo(x, y); else gx.lineTo(x, y);
+    }
+    gx.stroke();
+    gx.fillStyle = '#64748B'; gx.font = '10px sans-serif'; gx.textAlign = 'center';
+    [0, 0.5, 1.0, 1.5, 2.0, 2.5].forEach(r => gx.fillText(r.toFixed(1), pL + (r / 2.5) * gw, GH - 7));
+
+    // 3. Power Trace in dB
+    const tC = setupCanvas(document.getElementById('cvTrace'));
+    const tx = tC.ctx, TW = tC.w, TH = tC.h;
+    tx.clearRect(0, 0, TW, TH);
+    const tL = 42, tR = 14, tT = 14, tB = 20;
+    const tw = TW - tL - tR, th = TH - tT - tB;
+    const yt = v => tT + ((8 - Math.max(-28, Math.min(8, v))) / 36) * th;
+
+    tx.strokeStyle = '#E5EDF5'; tx.lineWidth = 1;
+    [5, 0, -10, -20].forEach(v => {
+      tx.beginPath(); tx.moveTo(tL, yt(v)); tx.lineTo(TW - tR, yt(v)); tx.stroke();
+      tx.fillStyle = '#64748B'; tx.font = '10px sans-serif'; tx.textAlign = 'right';
+      tx.fillText(v + ' dB', tL - 5, yt(v) + 3);
+    });
+    tx.strokeStyle = 'rgba(200,62,43,0.55)'; tx.setLineDash([5, 4]); tx.lineWidth = 1.5;
+    tx.beginPath(); tx.moveTo(tL, yt(-10)); tx.lineTo(TW - tR, yt(-10)); tx.stroke(); tx.setLineDash([]);
+
+    if (traceDb.length > 1) {
+      tx.strokeStyle = '#003E74'; tx.lineWidth = 2.0;
+      tx.beginPath();
+      for (let i = 0; i < traceDb.length; i++) {
+        const x = tL + (i / 219) * tw;
+        if (i === 0) tx.moveTo(x, yt(traceDb[i])); else tx.lineTo(x, yt(traceDb[i]));
+      }
+      tx.stroke();
+    }
+  }
+
+  // ===== TAB 2: OFDM & CYCLIC PREFIX =====
+  const slLch = document.getElementById('slLch');
+  const slLcp = document.getElementById('slLcp');
+  const slOfdmSnr = document.getElementById('slOfdmSnr');
+  const N_FFT = 64;
+  let chRe = [], chIm = [];
+
+  function genChannel() {
+    chRe = new Float32Array(12); chIm = new Float32Array(12);
+    chRe[0] = 1.0; chIm[0] = 0.0;
+    for (let l = 1; l < 12; l++) {
+      const dec = Math.exp(-0.28 * l) * 0.65;
+      chRe[l] = dec * gaussRand();
+      chIm[l] = dec * gaussRand();
+    }
+  }
+  genChannel();
+
+  // Direct N=64 DFT/IDFT (super fast for N=64!)
+  function dft(re, im, inv) {
+    const N = re.length;
+    const oRe = new Float32Array(N), oIm = new Float32Array(N);
+    const sign = inv ? 1 : -1;
+    const scale = inv ? (1.0 / N) : 1.0;
+    for (let k = 0; k < N; k++) {
+      let sr = 0, si = 0;
+      for (let n = 0; n < N; n++) {
+        const a = (sign * 2 * Math.PI * k * n) / N;
+        const c = Math.cos(a), s = Math.sin(a);
+        sr += re[n] * c - im[n] * s;
+        si += re[n] * s + im[n] * c;
+      }
+      oRe[k] = sr * scale;
+      oIm[k] = si * scale;
+    }
+    return { re: oRe, im: oIm };
+  }
+
+  function runOfdm() {
+    const Lch = parseInt(slLch.value, 10);
+    const Lcp = parseInt(slLcp.value, 10);
+    const snrDb = parseFloat(slOfdmSnr.value);
+    document.getElementById('vLch').textContent = Lch + (Lch === 1 ? ' tap (Flat)' : ' taps');
+    document.getElementById('vLcp').textContent = Lcp + ' samples';
+    document.getElementById('vOfdmSnr').textContent = snrDb + ' dB';
+
+    // Build normalized Lch-tap channel h[0..Lch-1]
+    const hRe = new Float32Array(N_FFT), hIm = new Float32Array(N_FFT);
+    let hPow = 0;
+    for (let l = 0; l < Lch; l++) hPow += chRe[l]**2 + chIm[l]**2;
+    const hNorm = Math.sqrt(hPow);
+    for (let l = 0; l < Lch; l++) { hRe[l] = chRe[l] / hNorm; hIm[l] = chIm[l] / hNorm; }
+    const H = dft(hRe, hIm, false);
+
+    // Simulate 8 OFDM symbols (512 16-QAM symbols total) with prev-symbol ISI
+    const levels = [-3, -1, 1, 3];
+    const qamNorm = Math.sqrt(10); // average Es = 1
+    const snrLin = Math.pow(10, snrDb / 10);
+    const sigTime = 1.0 / Math.sqrt(2.0 * snrLin * N_FFT); // per real dim in time domain
+    const sigSc = 1.0 / Math.sqrt(2.0 * snrLin);
+
+    const ofdmPts = [], scPts = [];
+    let ofdmErr = 0, scErr = 0, totSym = 0;
+    let prevTailRe = new Float32Array(12), prevTailIm = new Float32Array(12);
+
+    // Single-carrier stream through same channel (with only scalar h[0] phase/amp scaling, no multi-tap eq)
+    const scTxRe = new Float32Array(512), scTxIm = new Float32Array(512);
+    for (let i = 0; i < 512; i++) {
+      scTxRe[i] = levels[Math.floor(Math.random() * 4)] / qamNorm;
+      scTxIm[i] = levels[Math.floor(Math.random() * 4)] / qamNorm;
+    }
+    const h0Mag2 = hRe[0]*hRe[0] + hIm[0]*hIm[0] + 1e-6;
+    for (let i = 12; i < 512; i++) {
+      let yr = sigSc * gaussRand(), yi = sigSc * gaussRand();
+      for (let l = 0; l < Lch; l++) {
+        yr += hRe[l] * scTxRe[i - l] - hIm[l] * scTxIm[i - l];
+        yi += hRe[l] * scTxIm[i - l] + hIm[l] * scTxRe[i - l];
+      }
+      // 1-tap scalar divide by main tap h[0]
+      const er = (yr * hRe[0] + yi * hIm[0]) / h0Mag2;
+      const ei = (yi * hRe[0] - yr * hIm[0]) / h0Mag2;
+      const qr = levels.reduce((a, b) => Math.abs(b/qamNorm - er) < Math.abs(a/qamNorm - er) ? b : a) / qamNorm;
+      const qi = levels.reduce((a, b) => Math.abs(b/qamNorm - ei) < Math.abs(a/qamNorm - ei) ? b : a) / qamNorm;
+      const isE = (Math.abs(qr - scTxRe[i]) > 0.05 || Math.abs(qi - scTxIm[i]) > 0.05);
+      if (isE) scErr++;
+      scPts.push({ x: er, y: ei, isE });
+    }
+
+    // OFDM blocks
+    for (let blk = 0; blk < 8; blk++) {
+      const Xr = new Float32Array(N_FFT), Xi = new Float32Array(N_FFT);
+      for (let k = 0; k < N_FFT; k++) {
+        Xr[k] = levels[Math.floor(Math.random() * 4)] / qamNorm;
+        Xi[k] = levels[Math.floor(Math.random() * 4)] / qamNorm;
+      }
+      const xTime = dft(Xr, Xi, true);
+      // Prepend CP of length Lcp
+      const txLen = N_FFT + Lcp;
+      const txR = new Float32Array(txLen), txI = new Float32Array(txLen);
+      for (let i = 0; i < Lcp; i++) {
+        txR[i] = xTime.re[N_FFT - Lcp + i];
+        txI[i] = xTime.im[N_FFT - Lcp + i];
+      }
+      for (let i = 0; i < N_FFT; i++) {
+        txR[Lcp + i] = xTime.re[i];
+        txI[Lcp + i] = xTime.im[i];
+      }
+      // Linear convolution with channel h[0..Lch-1] using prevTail for n < 0
+      const rxR = new Float32Array(N_FFT), rxI = new Float32Array(N_FFT);
+      for (let n = 0; n < N_FFT; n++) {
+        const idx = Lcp + n;
+        let yr = sigTime * gaussRand(), yi = sigTime * gaussRand();
+        for (let l = 0; l < Lch; l++) {
+          const src = idx - l;
+          let sr, si;
+          if (src >= 0) { sr = txR[src]; si = txI[src]; }
+          else { sr = prevTailRe[12 + src]; si = prevTailIm[12 + src]; }
+          yr += hRe[l] * sr - hIm[l] * si;
+          yi += hRe[l] * si + hIm[l] * sr;
+        }
+        rxR[n] = yr; rxI[n] = yi;
+      }
+      for (let i = 0; i < 12; i++) {
+        prevTailRe[i] = txR[txLen - 12 + i];
+        prevTailIm[i] = txI[txLen - 12 + i];
+      }
+      if (blk === 0) continue; // skip first block to ensure steady-state ISI from prior block
+      const Y = dft(rxR, rxI, false);
+      for (let k = 0; k < N_FFT; k++) {
+        const hm2 = H.re[k]**2 + H.im[k]**2 + 1e-6;
+        const eqR = (Y.re[k] * H.re[k] + Y.im[k] * H.im[k]) / hm2;
+        const eqI = (Y.im[k] * H.re[k] - Y.re[k] * H.im[k]) / hm2;
+        const qr = levels.reduce((a, b) => Math.abs(b/qamNorm - eqR) < Math.abs(a/qamNorm - eqR) ? b : a) / qamNorm;
+        const qi = levels.reduce((a, b) => Math.abs(b/qamNorm - eqI) < Math.abs(a/qamNorm - eqI) ? b : a) / qamNorm;
+        const isE = (Math.abs(qr - Xr[k]) > 0.05 || Math.abs(qi - Xi[k]) > 0.05);
+        if (isE) ofdmErr++;
+        totSym++;
+        ofdmPts.push({ x: eqR, y: eqI, isE });
+      }
+    }
+
+    const cpOk = Lcp >= (Lch - 1);
+    document.getElementById('mCpOk').textContent = cpOk ? 'SATISFIED' : 'TOO SHORT!';
+    document.getElementById('mCpOh').textContent = ((100 * Lcp) / (N_FFT + Lcp)).toFixed(1) + '%';
+    document.getElementById('mOfdmSer').textContent = ((100 * ofdmErr) / totSym).toFixed(1) + '%';
+    document.getElementById('mScSer').textContent = ((100 * scErr) / 500).toFixed(1) + '%';
+
+    const oc = document.getElementById('ofdmCall');
+    if (cpOk) {
+      oc.className = 'callout good';
+      oc.innerHTML = '<strong>Zero ISI / ICI (L<sub>CP</sub> = ' + Lcp + ' &ge; ' + (Lch - 1) + '):</strong> Compare the smeared Single-Carrier constellation on the left with the razor-sharp OFDM 16-QAM grid on the right—recovered with a single division Y[k]/H[k] per subcarrier!';
+    } else {
+      oc.className = 'callout bad';
+      oc.innerHTML = '<strong>Cyclic Prefix too short (L<sub>CP</sub> = ' + Lcp + ' &lt; ' + (Lch - 1) + ')!</strong> Previous OFDM symbol leaks into the FFT window, destroying subcarrier orthogonality (ISI + ICI)!';
+    }
+
+    // Draw |H[k]|
+    const hC = setupCanvas(document.getElementById('cvOfdmH'));
+    const hx = hC.ctx, HW = hC.w, HH = hC.h;
+    hx.clearRect(0, 0, HW, HH);
+    const pL = 36, pR = 14, pT = 14, pB = 24;
+    const hw = HW - pL - pR, hh = HH - pT - pB;
+    const mags = new Float32Array(N_FFT);
+    let maxM = 1.5;
+    for (let k = 0; k < N_FFT; k++) { mags[k] = Math.hypot(H.re[k], H.im[k]); if (mags[k] > maxM) maxM = mags[k]; }
+
+    const bw = hw / N_FFT;
+    for (let k = 0; k < N_FFT; k++) {
+      const bh = (mags[k] / (maxM * 1.08)) * hh;
+      hx.fillStyle = mags[k] < 0.45 ? 'rgba(200,62,43,0.75)' : 'rgba(0,145,212,0.55)';
+      hx.fillRect(pL + k * bw + 1, HH - pB - bh, Math.max(2, bw - 2), bh);
+    }
+    hx.strokeStyle = '#002147'; hx.lineWidth = 2.0;
+    hx.beginPath();
+    for (let k = 0; k < N_FFT; k++) {
+      const x = pL + (k + 0.5) * bw, y = HH - pB - (mags[k] / (maxM * 1.08)) * hh;
+      if (k === 0) hx.moveTo(x, y); else hx.lineTo(x, y);
+    }
+    hx.stroke();
+    hx.fillStyle = '#64748B'; hx.font = '10px sans-serif'; hx.textAlign = 'center';
+    hx.fillText('Subcarrier Index k = 0 ... 63 (Red bars = deep fade notches!)', pL + hw / 2, HH - 6);
+
+    // Helper for 16-QAM scatter
+    function drawConst(cvId, arr) {
+      const c = setupCanvas(document.getElementById(cvId));
+      const x = c.ctx, W = c.w, H = c.h;
+      x.clearRect(0, 0, W, H);
+      const cx = W / 2, cy = H / 2, sc = Math.min(W, H) * 0.30;
+      x.strokeStyle = '#E2E8F0'; x.lineWidth = 1;
+      x.beginPath(); x.moveTo(12, cy); x.lineTo(W - 12, cy); x.stroke();
+      x.beginPath(); x.moveTo(cx, 12); x.lineTo(cx, H - 12); x.stroke();
+      for (let i = 0; i < arr.length; i++) {
+        const p = arr[i];
+        x.fillStyle = p.isE ? 'rgba(200,62,43,0.75)' : 'rgba(15,118,110,0.45)';
+        x.beginPath(); x.arc(cx + Math.max(-1.6, Math.min(1.6, p.x)) * sc, cy - Math.max(-1.6, Math.min(1.6, p.y)) * sc, 2.3, 0, 2 * Math.PI); x.fill();
+      }
+      // Ideal 16-QAM grid
+      levels.forEach(a => levels.forEach(b => {
+        x.fillStyle = '#002147';
+        x.beginPath(); x.arc(cx + (a / qamNorm) * sc, cy - (b / qamNorm) * sc, 3.2, 0, 2 * Math.PI); x.fill();
+      }));
+    }
+    drawConst('cvScConst', scPts);
+    drawConst('cvOfdmConst', ofdmPts);
+  }
+
+  document.getElementById('btnNewCh').addEventListener('click', () => { genChannel(); runOfdm(); });
+  [slLch, slLcp, slOfdmSnr].forEach(el => el.addEventListener('input', runOfdm));
+  window.addEventListener('resize', () => { if (activeTab === 'ofdm') runOfdm(); });
+
+  function tick() {
+    if (activeTab === 'fade') stepFading();
+    requestAnimationFrame(tick);
+  }
+  runOfdm();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

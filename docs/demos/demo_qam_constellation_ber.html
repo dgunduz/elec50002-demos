@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 11 — Interactive M-QAM Constellation, Phase Error &amp; BER Sandbox</title>
+<style>
+  :root {
+    --navy:#002147; --blue:#003E74; --cyan:#0091D4; --teal:#0F766E;
+    --coral:#C83E2B; --amber:#D97706; --bg:#F8FAFC; --card:#FFFFFF;
+    --border:#D6E0EB; --text:#1A2433; --muted:#5C6B7A;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header {
+    background:linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #005A9C 100%);
+    color:#fff; padding:16px 24px; border-bottom:4px solid var(--cyan);
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  }
+  header h1 { font-size:1.2rem; font-weight:700; }
+  header .sub { font-size:0.84rem; color:#CBE2F2; margin-top:2px; }
+  .badge { background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); padding:4px 11px; border-radius:999px; font-size:0.76rem; font-weight:600; }
+  main { max-width:1420px; margin:0 auto; padding:18px 24px 28px; display:grid; grid-template-columns:340px 1fr; gap:18px; }
+  @media (max-width:980px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,33,71,0.05); }
+  .card h2 { font-size:0.95rem; color:var(--navy); border-bottom:2px solid #E6EEF6; padding-bottom:6px; margin-bottom:11px; display:flex; justify-content:space-between; align-items:center; }
+  sub, sup { line-height:0; font-size:0.72em; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl-top { display:flex; justify-content:space-between; font-size:0.83rem; font-weight:600; color:var(--navy); margin-bottom:4px; }
+  .ctrl-val { color:var(--cyan); font-family:"SF Mono",Menlo,Consolas,monospace; font-weight:700; }
+  input[type=range] { width:100%; accent-color:var(--blue); cursor:pointer; }
+  select { width:100%; padding:7px 9px; border:1px solid var(--border); border-radius:6px; font-size:0.85rem; background:#FBFDFF; color:var(--text); }
+  .preset-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .pbtn { padding:5px 8px; font-size:0.74rem; font-weight:700; border-radius:5px; border:1px solid #C5D7E8; background:#F1F7FD; color:var(--blue); cursor:pointer; }
+  .pbtn:hover { background:#DCECF9; }
+  .toggle-row { display:flex; justify-content:space-between; align-items:center; background:#F2F7FC; border:1px solid #D3E4F3; border-radius:7px; padding:8px 10px; margin-bottom:12px; font-size:0.82rem; font-weight:700; color:var(--navy); }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .m { background:#F5F9FC; border:1px solid #DCE7F2; border-left:3px solid var(--blue); border-radius:6px; padding:7px 9px; }
+  .m.teal { border-left-color:var(--teal); }
+  .m.coral { border-left-color:var(--coral); }
+  .m.amber { border-left-color:var(--amber); }
+  .m .ml { font-size:0.7rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .m .mv { font-size:1.0rem; font-weight:800; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:2px; }
+  .callout { margin-top:11px; padding:10px 11px; border-radius:7px; background:#FFFBEB; border-left:4px solid var(--amber); font-size:0.81rem; color:#5A3800; line-height:1.4; }
+  .callout.bad { background:#FEF2F0; border-left-color:var(--coral); color:#7F1D1D; }
+  .viz-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:850px) { .viz-2 { grid-template-columns:1fr; } }
+  canvas { width:100%; display:block; background:#FCFDFE; border:1px solid #E1EAF2; border-radius:7px; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:0.76rem; color:var(--muted); margin-top:6px; font-weight:600; }
+  .sw { width:11px; height:3px; border-radius:2px; display:inline-block; margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>IMPERIAL &middot; ELEC50002 Communications &middot; Lecture 11</h1>
+    <div class="sub">Interactive M-QAM / PSK Constellation, Carrier Phase Error &phi;, Gray Coding &amp; BER Sandbox</div>
+  </div>
+  <div class="badge">Offline HTML5 / Canvas Lab</div>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Modulation &amp; Channel Controls</h2>
+    <div class="preset-row">
+      <button class="pbtn" data-p="qpsk-clean">QPSK Clean</button>
+      <button class="pbtn" data-p="exam2025">2025 Exam Q2b (&phi;=25&deg;)</button>
+      <button class="pbtn" data-p="qam16">16-QAM (12 dB)</button>
+      <button class="pbtn" data-p="qam64-rot">64-QAM + 8&deg; Phase Error</button>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Constellation Scheme</span></div>
+      <select id="selScheme">
+        <option value="bpsk">BPSK (1 bit/sym)</option>
+        <option value="qpsk" selected>QPSK / 4-QAM (2 bits/sym)</option>
+        <option value="8psk">8-PSK (3 bits/sym)</option>
+        <option value="16qam">16-QAM (4 bits/sym)</option>
+        <option value="64qam">64-QAM (6 bits/sym)</option>
+      </select>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Average E<sub>b</sub> / N<sub>0</sub> (dB)</span><span class="ctrl-val" id="vEb">10.0 dB</span></div>
+      <input type="range" id="slEb" min="0" max="22" step="0.5" value="10">
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Carrier Phase Error &phi;</span><span class="ctrl-val" id="vPhi">0&deg;</span></div>
+      <input type="range" id="slPhi" min="-45" max="45" step="1" value="0">
+    </div>
+
+    <div class="toggle-row">
+      <span>Bit Mapping: Gray Code (vs. Natural)</span>
+      <input type="checkbox" id="chkGray" checked style="width:18px;height:18px;accent-color:#0F766E;">
+    </div>
+
+    <div class="metrics">
+      <div class="m teal"><div class="ml">Spectral Eff. &eta; = log<sub>2</sub>M</div><div class="mv" id="mEta">2 b/s/Hz</div></div>
+      <div class="m"><div class="ml">Simulated SER P<sub>s</sub></div><div class="mv" id="mSer">--</div></div>
+      <div class="m coral"><div class="ml">Simulated BER P<sub>b</sub></div><div class="mv" id="mBer">--</div></div>
+      <div class="m amber"><div class="ml">Bits / Symbol Error</div><div class="mv" id="mRatio">1.00</div></div>
+    </div>
+
+    <div class="callout" id="callout">
+      <strong>Try dragging Phase Error &phi; on 16-QAM or 64-QAM!</strong> Higher-order QAM packs points closer together—even an 8&deg; carrier phase offset spins outer corner symbols straight across Voronoi decision walls!
+    </div>
+  </div>
+
+  <div class="viz-2">
+    <div class="card">
+      <h2><span>Received 2D I/Q Constellation &amp; Voronoi Decision Regions</span>
+        <span style="font-size:0.75rem;color:var(--muted)" id="badgeScheme">QPSK</span>
+      </h2>
+      <canvas id="cvConst" height="390"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:#002147"></i>Ideal constellation points</span>
+        <span><i class="sw" style="background:#0091D4"></i>Correctly decoded symbols</span>
+        <span><i class="sw" style="background:#C83E2B"></i>Symbol errors (crossed boundary!)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>BER vs. E<sub>b</sub> / N<sub>0</sub> Waterfall Curves (All Constellations)</span></h2>
+      <canvas id="cvBer" height="390"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:#003E74"></i>BPSK/QPSK</span>
+        <span><i class="sw" style="background:#0F766E"></i>16-QAM</span>
+        <span><i class="sw" style="background:#C83E2B"></i>64-QAM</span>
+        <span><i class="sw" style="background:#D97706"></i>Live Operating Point (incl. &phi;!)</span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function() {
+  const selScheme = document.getElementById('selScheme');
+  const slEb = document.getElementById('slEb');
+  const slPhi = document.getElementById('slPhi');
+  const chkGray = document.getElementById('chkGray');
+
+  function erf(x) {
+    const s = x < 0 ? -1 : 1; x = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * x);
+    const y = 1 - (((((1.061405429*t - 1.453152027)*t) + 1.421413741)*t - 0.284496736)*t + 0.254829592)*t * Math.exp(-x*x);
+    return s * y;
+  }
+  function Q(x) { return 0.5 * (1 - erf(x / Math.SQRT2)); }
+  function gaussRand() {
+    let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  function popcount(x) { let c = 0; while (x) { c += x & 1; x >>= 1; } return c; }
+  function gray(n) { return n ^ (n >> 1); }
+
+  // Pre-generated random draws for smooth live scrubbing
+  const N_SYM = 1600;
+  const rngIdx = new Float32Array(N_SYM), rngX = new Float32Array(N_SYM), rngY = new Float32Array(N_SYM);
+  for (let i = 0; i < N_SYM; i++) { rngIdx[i] = Math.random(); rngX[i] = gaussRand(); rngY[i] = gaussRand(); }
+
+  function buildConstellation(scheme, useGray) {
+    const pts = [];
+    let kBits = 1;
+    if (scheme === 'bpsk') {
+      kBits = 1;
+      pts.push({ x:-1, y:0, bits:0 }, { x:1, y:0, bits:1 });
+    } else if (scheme === 'qpsk') {
+      kBits = 2;
+      const coords = [[-1,-1], [-1,1], [1,1], [1,-1]];
+      coords.forEach((c, idx) => {
+        const b = useGray ? gray(idx) : idx;
+        pts.push({ x:c[0]/Math.SQRT2, y:c[1]/Math.SQRT2, bits:b });
+      });
+    } else if (scheme === '8psk') {
+      kBits = 3;
+      for (let i = 0; i < 8; i++) {
+        const a = (2 * Math.PI * i) / 8;
+        pts.push({ x:Math.cos(a), y:Math.sin(a), bits: useGray ? gray(i) : i });
+      }
+    } else {
+      const side = scheme === '16qam' ? 4 : 8;
+      kBits = scheme === '16qam' ? 4 : 6;
+      const halfK = kBits / 2;
+      let avgE = 0;
+      const raw = [];
+      for (let ix = 0; ix < side; ix++) {
+        for (let iy = 0; iy < side; iy++) {
+          const x = 2 * ix - (side - 1);
+          const y = 2 * iy - (side - 1);
+          const bx = useGray ? gray(ix) : ix;
+          const by = useGray ? gray(iy) : iy;
+          raw.push({ x, y, bits: (bx << halfK) | by });
+          avgE += x * x + y * y;
+        }
+      }
+      avgE /= raw.length;
+      const norm = Math.sqrt(avgE);
+      raw.forEach(p => pts.push({ x: p.x / norm, y: p.y / norm, bits: p.bits }));
+    }
+    return { pts, kBits };
+  }
+
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 380));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(260, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function render() {
+    const scheme = selScheme.value;
+    const ebDb = parseFloat(slEb.value);
+    const phiDeg = parseFloat(slPhi.value);
+    const useGray = chkGray.checked;
+    const { pts, kBits } = buildConstellation(scheme, useGray);
+    const M = pts.length;
+
+    document.getElementById('vEb').textContent = ebDb.toFixed(1) + ' dB';
+    document.getElementById('vPhi').textContent = (phiDeg >= 0 ? '+' : '') + phiDeg + '\u00B0';
+    document.getElementById('badgeScheme').textContent = scheme.toUpperCase() + ' (' + (useGray ? 'Gray' : 'Natural') + ')';
+    document.getElementById('mEta').textContent = kBits + ' b/s/Hz';
+
+    // Average Es = 1 -> Eb = 1 / kBits -> Es/N0 = kBits * (Eb/N0)
+    // Noise variance per real dimension = N0/2 = 1 / (2 * kBits * Eb/N0)
+    const ebLin = Math.pow(10, ebDb / 10);
+    const sigma = 1.0 / Math.sqrt(2.0 * kBits * ebLin);
+    const phi = phiDeg * Math.PI / 180;
+    const cP = Math.cos(phi), sP = Math.sin(phi);
+
+    let symErr = 0, bitErr = 0;
+    const rxList = [];
+    for (let i = 0; i < N_SYM; i++) {
+      const idx = Math.floor(rngIdx[i] * M);
+      const tx = pts[idx];
+      // Rotate by carrier phase offset phi + add isotropic 2D AWGN
+      const rx = tx.x * cP + tx.y * sP + sigma * rngX[i];
+      const ry = -tx.x * sP + tx.y * cP + sigma * rngY[i];
+
+      // Nearest-neighbor (ideal ML) decoder unaware of phase error phi
+      let best = 0, bestD = 1e9;
+      for (let j = 0; j < M; j++) {
+        const d = (rx - pts[j].x)**2 + (ry - pts[j].y)**2;
+        if (d < bestD) { bestD = d; best = j; }
+      }
+      const isErr = best !== idx;
+      if (isErr) {
+        symErr++;
+        bitErr += popcount(tx.bits ^ pts[best].bits);
+      }
+      if (i < 900) rxList.push({ rx, ry, isErr });
+    }
+    const ser = symErr / N_SYM;
+    const ber = bitErr / (N_SYM * kBits);
+
+    document.getElementById('mSer').textContent = ser === 0 ? '0.00%' : (ser * 100).toFixed(2) + '%';
+    document.getElementById('mBer').textContent = ber === 0 ? '0.00%' : (ber < 1e-3 ? ber.toExponential(2) : (ber * 100).toFixed(2) + '%');
+    document.getElementById('mRatio').textContent = symErr > 0 ? (bitErr / symErr).toFixed(2) : '1.00';
+
+    const cb = document.getElementById('callout');
+    if (Math.abs(phiDeg) >= 12 && (scheme === '16qam' || scheme === '64qam' || scheme === '8psk')) {
+      cb.className = 'callout bad';
+      cb.innerHTML = '<strong>Severe carrier phase rotation (&phi; = ' + phiDeg + '&deg;)!</strong> I&ndash;Q crosstalk rotates symbols across Voronoi boundaries, creating an irreducible error floor even at high SNR!';
+    } else if (!useGray && kBits >= 2) {
+      cb.className = 'callout';
+      cb.innerHTML = '<strong>Natural binary mapping active:</strong> Notice <em>Bits / Symbol Error</em> jumps above 1.0! Toggle <strong>Gray Code</strong> back on so adjacent neighbors differ in only 1 bit.';
+    } else {
+      cb.className = 'callout';
+      cb.innerHTML = '<strong>' + scheme.toUpperCase() + ':</strong> Packs ' + kBits + ' bits/symbol into 2D I/Q space. Compare 8-PSK vs 16-QAM or add &phi; = 25&deg; on QPSK (2025 Final Exam Q2b!).';
+    }
+
+    // ===== 1. Draw Constellation & Voronoi Grid =====
+    const c1 = setupCanvas(document.getElementById('cvConst'));
+    const x1 = c1.ctx, W1 = c1.w, H1 = c1.h;
+    x1.clearRect(0, 0, W1, H1);
+    const cx = W1 / 2, cy = H1 / 2;
+    const sc = Math.min(W1, H1) * 0.30;
+    const mx = v => cx + v * sc;
+    const my = v => cy - v * sc;
+
+    // Decision boundaries
+    x1.strokeStyle = 'rgba(200,62,43,0.32)'; x1.setLineDash([4, 4]); x1.lineWidth = 1.2;
+    if (scheme === 'bpsk') {
+      x1.beginPath(); x1.moveTo(cx, 16); x1.lineTo(cx, H1 - 16); x1.stroke();
+    } else if (scheme === 'qpsk') {
+      x1.beginPath(); x1.moveTo(cx, 16); x1.lineTo(cx, H1 - 16); x1.stroke();
+      x1.beginPath(); x1.moveTo(16, cy); x1.lineTo(W1 - 16, cy); x1.stroke();
+    } else if (scheme === '8psk') {
+      for (let i = 0; i < 4; i++) {
+        const a = (Math.PI / 8) + (i * Math.PI / 4);
+        x1.beginPath(); x1.moveTo(mx(-1.6*Math.cos(a)), my(-1.6*Math.sin(a)));
+        x1.lineTo(mx(1.6*Math.cos(a)), my(1.6*Math.sin(a))); x1.stroke();
+      }
+    } else {
+      const side = scheme === '16qam' ? 4 : 8;
+      const norm = scheme === '16qam' ? Math.sqrt(10) : Math.sqrt(42);
+      for (let k = -(side - 2); k <= (side - 2); k += 2) {
+        const p = k / norm;
+        x1.beginPath(); x1.moveTo(mx(p), 16); x1.lineTo(mx(p), H1 - 16); x1.stroke();
+        x1.beginPath(); x1.moveTo(16, my(p)); x1.lineTo(W1 - 16, my(p)); x1.stroke();
+      }
+    }
+    x1.setLineDash([]);
+
+    // Axes
+    x1.strokeStyle = '#CBD5E1'; x1.lineWidth = 1.1;
+    x1.beginPath(); x1.moveTo(14, cy); x1.lineTo(W1 - 14, cy); x1.stroke();
+    x1.beginPath(); x1.moveTo(cx, 14); x1.lineTo(cx, H1 - 14); x1.stroke();
+    x1.fillStyle = '#475569'; x1.font = 'bold 11px sans-serif';
+    x1.fillText('I', W1 - 22, cy - 6);
+    x1.fillText('Q', cx + 7, 24);
+
+    // Scatter points
+    for (let i = 0; i < rxList.length; i++) {
+      const r = rxList[i];
+      x1.fillStyle = r.isErr ? 'rgba(200,62,43,0.75)' : 'rgba(0,145,212,0.34)';
+      x1.beginPath(); x1.arc(mx(r.rx), my(r.ry), r.isErr ? 2.8 : 2.1, 0, 2 * Math.PI); x1.fill();
+    }
+
+    // Ideal points + bit labels (for M <= 16)
+    pts.forEach(p => {
+      x1.fillStyle = '#002147';
+      x1.beginPath(); x1.arc(mx(p.x), my(p.y), M === 64 ? 3.2 : 5.0, 0, 2 * Math.PI); x1.fill();
+      x1.strokeStyle = '#fff'; x1.lineWidth = 1.4; x1.stroke();
+      if (M <= 16) {
+        const lbl = p.bits.toString(2).padStart(kBits, '0');
+        x1.fillStyle = '#002147'; x1.font = 'bold 10px monospace'; x1.textAlign = 'center';
+        x1.fillText(lbl, mx(p.x), my(p.y) - 8);
+      }
+    });
+
+    // ===== 2. BER Curves =====
+    const c2 = setupCanvas(document.getElementById('cvBer'));
+    const x2 = c2.ctx, W2 = c2.w, H2 = c2.h;
+    x2.clearRect(0, 0, W2, H2);
+    const pL = 48, pR = 16, pT = 18, pB = 34;
+    const pw = W2 - pL - pR, ph = H2 - pT - pB;
+    const xMap = db => pL + (db / 22.0) * pw;
+    const yMap = pe => {
+      const lg = Math.max(-6, Math.min(-0.3, Math.log10(Math.max(1e-7, pe))));
+      return pT + ((-0.3 - lg) / 5.7) * ph;
+    };
+
+    x2.strokeStyle = '#E5EDF5'; x2.lineWidth = 1;
+    [-1, -2, -3, -4, -5, -6].forEach(e => {
+      const y = yMap(Math.pow(10, e));
+      x2.beginPath(); x2.moveTo(pL, y); x2.lineTo(W2 - pR, y); x2.stroke();
+      x2.fillStyle = '#64748B'; x2.font = '10px sans-serif'; x2.textAlign = 'right';
+      x2.fillText('10^' + e, pL - 6, y + 3);
+    });
+    [0, 4, 8, 12, 16, 20].forEach(db => {
+      const x = xMap(db);
+      x2.beginPath(); x2.moveTo(x, pT); x2.lineTo(x, H2 - pB); x2.stroke();
+      x2.fillStyle = '#64748B'; x2.textAlign = 'center';
+      x2.fillText(db + ' dB', x, H2 - 12);
+    });
+
+    function plotFn(fn, col, lw, dash) {
+      x2.strokeStyle = col; x2.lineWidth = lw; x2.setLineDash(dash || []);
+      x2.beginPath();
+      for (let i = 0; i <= 110; i++) {
+        const db = (22 * i) / 110;
+        const g = Math.pow(10, db / 10);
+        const pb = fn(g);
+        if (i === 0) x2.moveTo(xMap(db), yMap(pb)); else x2.lineTo(xMap(db), yMap(pb));
+      }
+      x2.stroke(); x2.setLineDash([]);
+    }
+    plotFn(g => Q(Math.sqrt(2 * g)), '#003E74', (scheme==='bpsk'||scheme==='qpsk') ? 3.0 : 1.7);
+    plotFn(g => (2/3) * Q(Math.sqrt(6 * g) * Math.sin(Math.PI/8)), '#0091D4', scheme==='8psk' ? 3.0 : 1.5, [4,3]);
+    plotFn(g => 0.75 * Q(Math.sqrt(0.8 * g)), '#0F766E', scheme==='16qam' ? 3.0 : 1.7);
+    plotFn(g => (7/12) * Q(Math.sqrt((2/7) * g)), '#C83E2B', scheme==='64qam' ? 3.0 : 1.7);
+
+    // Empirical operating point dot (shows phase-error penalty!)
+    const dispBer = ber > 0 ? ber : 1.2e-6;
+    x2.fillStyle = '#D97706';
+    x2.beginPath(); x2.arc(xMap(ebDb), yMap(dispBer), 6.5, 0, 2 * Math.PI); x2.fill();
+    x2.strokeStyle = '#fff'; x2.lineWidth = 2; x2.stroke();
+
+    x2.fillStyle = '#475569'; x2.font = 'bold 11px sans-serif'; x2.textAlign = 'center';
+    x2.fillText('Average E\u209B / N\u2080 (dB)', pL + pw / 2, H2 - 1);
+  }
+
+  document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.p;
+    if (p === 'qpsk-clean') { selScheme.value='qpsk'; slEb.value=10; slPhi.value=0; chkGray.checked=true; }
+    else if (p === 'exam2025') { selScheme.value='qpsk'; slEb.value=11; slPhi.value=25; chkGray.checked=true; }
+    else if (p === 'qam16') { selScheme.value='16qam'; slEb.value=12; slPhi.value=0; chkGray.checked=true; }
+    else if (p === 'qam64-rot') { selScheme.value='64qam'; slEb.value=18; slPhi.value=8; chkGray.checked=true; }
+    render();
+  }));
+  [selScheme, slEb, slPhi, chkGray].forEach(el => el.addEventListener('input', render));
+  window.addEventListener('resize', render);
+  render();
+})();
+</script>
+</body>
+</html>

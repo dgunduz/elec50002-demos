@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 9 — Matched Filter Convolution &amp; MAP Threshold Explorer</title>
+<style>
+  :root {
+    --navy:#002147; --blue:#003E74; --cyan:#0091D4; --teal:#0F766E;
+    --coral:#C83E2B; --amber:#D97706; --bg:#F8FAFC; --card:#FFFFFF;
+    --border:#D6E0EB; --text:#1A2433; --muted:#5C6B7A;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header {
+    background:linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #005A9C 100%);
+    color:#fff; padding:16px 24px; border-bottom:4px solid var(--cyan);
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  }
+  header h1 { font-size:1.2rem; font-weight:700; }
+  header .sub { font-size:0.84rem; color:#CBE2F2; margin-top:2px; }
+  .badge { background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); padding:4px 11px; border-radius:999px; font-size:0.76rem; font-weight:600; }
+  .tabs { display:flex; gap:10px; padding:12px 24px 0; background:#EAF0F6; border-bottom:1px solid var(--border); }
+  .tbtn { padding:9px 17px; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; background:transparent; color:var(--muted); font-size:0.9rem; font-weight:700; cursor:pointer; }
+  .tbtn.active { background:var(--bg); color:var(--navy); border-color:var(--border); position:relative; top:1px; }
+  main { max-width:1420px; margin:0 auto; padding:18px 24px 28px; }
+  .panel { display:none; }
+  .panel.active { display:grid; grid-template-columns:335px 1fr; gap:18px; }
+  @media (max-width:980px) { .panel.active { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,33,71,0.05); }
+  .card h2 { font-size:0.95rem; color:var(--navy); border-bottom:2px solid #E6EEF6; padding-bottom:6px; margin-bottom:11px; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl-top { display:flex; justify-content:space-between; font-size:0.83rem; font-weight:600; color:var(--navy); margin-bottom:4px; }
+  .ctrl-val { color:var(--cyan); font-family:"SF Mono",Menlo,Consolas,monospace; font-weight:700; }
+  input[type=range] { width:100%; accent-color:var(--blue); cursor:pointer; }
+  select { width:100%; padding:7px 9px; border:1px solid var(--border); border-radius:6px; font-size:0.85rem; background:#FBFDFF; color:var(--text); }
+  .btn-row { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  .btn { flex:1; padding:8px 10px; border-radius:7px; border:1px solid var(--blue); background:var(--blue); color:#fff; font-size:0.83rem; font-weight:700; cursor:pointer; }
+  .btn.sec { background:#fff; color:var(--navy); border-color:var(--border); }
+  .btn.teal { background:var(--teal); border-color:var(--teal); }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .m { background:#F5F9FC; border:1px solid #DCE7F2; border-left:3px solid var(--blue); border-radius:6px; padding:7px 9px; }
+  .m.teal { border-left-color:var(--teal); }
+  .m.coral { border-left-color:var(--coral); }
+  .m.amber { border-left-color:var(--amber); }
+  .m .ml { font-size:0.7rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .m .mv { font-size:1.0rem; font-weight:800; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:2px; }
+  .callout { margin-top:11px; padding:10px 11px; border-radius:7px; background:#FFFBEB; border-left:4px solid var(--amber); font-size:0.81rem; color:#5A3800; line-height:1.4; }
+  .viz { display:flex; flex-direction:column; gap:15px; }
+  canvas { width:100%; display:block; background:#FCFDFE; border:1px solid #E1EAF2; border-radius:7px; }
+  .legend { display:flex; flex-wrap:wrap; gap:13px; font-size:0.76rem; color:var(--muted); margin-top:6px; font-weight:600; }
+  .sw { width:11px; height:3px; border-radius:2px; display:inline-block; margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>IMPERIAL &middot; ELEC50002 Communications &middot; Lecture 9</h1>
+    <div class="sub">Matched Filter Convolution Visualizer &amp; Optimal MAP / ML Decision Threshold Lab</div>
+  </div>
+  <div class="badge">Offline HTML5 / Canvas Lab</div>
+</header>
+
+<div class="tabs">
+  <button class="tbtn active" data-tab="mf">1. Matched Filter Convolution &amp; Peak SNR</button>
+  <button class="tbtn" data-tab="map">2. MAP vs. ML Decision Threshold &amp; Q-Function</button>
+</div>
+
+<main>
+  <!-- TAB 1: MATCHED FILTER -->
+  <section id="tab-mf" class="panel active">
+    <div class="card">
+      <h2>Matched Filter Controls</h2>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Transmitted Pulse g(t)</span></div>
+        <select id="mfPulse">
+          <option value="rect" selected>Rectangular Pulse (Integrate &amp; Dump)</option>
+          <option value="ramp">Asymmetric Ramp (Shows Time Reversal!)</option>
+          <option value="biphase">Manchester Bi-Phase (+1, &minus;1)</option>
+          <option value="halfsine">Half-Sine Pulse</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Receive Filter Choice h(t)</span></div>
+        <select id="mfFilter">
+          <option value="matched" selected>Optimal Matched Filter: h(t) = g(T &minus; t)</option>
+          <option value="unreversed">Wrong: Unreversed g(t) (No Time Flip!)</option>
+          <option value="rect">Mismatched: Plain Rectangular LPF</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Convolution Time t / T<sub>b</sub></span><span class="ctrl-val" id="vTime">1.00 T<sub>b</sub></span></div>
+        <input type="range" id="slTime" min="0.00" max="2.00" step="0.02" value="1.00">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>AWGN Noise Level &sigma;<sub>w</sub></span><span class="ctrl-val" id="vMfNoise">0.45</span></div>
+        <input type="range" id="slMfNoise" min="0.00" max="1.20" step="0.05" value="0.45">
+      </div>
+      <div class="btn-row">
+        <button class="btn teal" id="btnMfPlay">&#9654; Animate Slide</button>
+        <button class="btn sec" id="btnMfNoise">New Noise</button>
+      </div>
+      <div class="metrics">
+        <div class="m teal"><div class="ml">Achieved Peak SNR</div><div class="mv" id="mSnrGot">-- dB</div></div>
+        <div class="m"><div class="ml">Cauchy-Schwarz Max 2E/N<sub>0</sub></div><div class="mv" id="mSnrMax">-- dB</div></div>
+        <div class="m coral"><div class="ml">Mismatch Penalty</div><div class="mv" id="mLoss">0.0 dB</div></div>
+        <div class="m amber"><div class="ml">Clean Output g<sub>o</sub>(t)</div><div class="mv" id="mGoVal">1.00</div></div>
+      </div>
+      <div class="callout" id="mfCallout">
+        <strong>Try the Asymmetric Ramp!</strong> Switching between <em>Matched g(T&minus;t)</em> and <em>Unreversed g(t)</em> shows visually why the time-reversal in Cauchy&ndash;Schwarz aligns the tall end of the filter with the tall end of the pulse at <i>t</i> = <i>T<sub>b</sub></i>!
+      </div>
+    </div>
+
+    <div class="viz">
+      <div class="card">
+        <h2>Sliding Correlation View: Noisy Input x(&tau;) &amp; Shifted Filter h(t &minus; &tau;)</h2>
+        <canvas id="cvMfTop" height="235"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#003E74"></i>Clean pulse g(&tau;)</span>
+          <span><i class="sw" style="background:#94A3B8"></i>Noisy received x(&tau;) = g(&tau;) + w(&tau;)</span>
+          <span><i class="sw" style="background:#0F766E"></i>Sliding filter kernel h(t &minus; &tau;)</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Filter Output y(t) = g<sub>o</sub>(t) + n(t) (Sample at t = T<sub>b</sub>!)</h2>
+        <canvas id="cvMfOut" height="235"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#003E74"></i>Clean signal output g<sub>o</sub>(t)</span>
+          <span><i class="sw" style="background:#C83E2B"></i>Noisy output y(t)</span>
+          <span><i class="sw" style="background:#0F766E"></i>Optimal sampling instant t = T<sub>b</sub></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: MAP THRESHOLD -->
+  <section id="tab-map" class="panel">
+    <div class="card">
+      <h2>MAP / ML Detection Controls</h2>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Prior Probability p<sub>1</sub> = Pr(b = 1)</span><span class="ctrl-val" id="vP1">0.50</span></div>
+        <input type="range" id="slP1" min="0.05" max="0.95" step="0.01" value="0.50">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Signal-to-Noise Ratio A / &sigma;</span><span class="ctrl-val" id="vAsig">3.00 (9.5 dB)</span></div>
+        <input type="range" id="slAsig" min="1.20" max="6.00" step="0.10" value="3.00">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-top"><span>Manual Decision Threshold &lambda; / A</span><span class="ctrl-val" id="vLam">0.50</span></div>
+        <input type="range" id="slLam" min="-0.30" max="1.30" step="0.01" value="0.50">
+      </div>
+      <div class="btn-row">
+        <button class="btn teal" id="btnSnapMap">Snap to Optimal &lambda;<sub>MAP</sub></button>
+        <button class="btn sec" id="btnSnapMl">Snap to ML (0.50)</button>
+      </div>
+      <div class="metrics">
+        <div class="m teal"><div class="ml">Optimal &lambda;<sub>MAP</sub> / A</div><div class="mv" id="mLamOpt">0.500</div></div>
+        <div class="m"><div class="ml">Total BER P<sub>e</sub>(&lambda;)</div><div class="mv" id="mPeCur">--</div></div>
+        <div class="m amber"><div class="ml">Minimum BER P<sub>e</sub>(&lambda;<sub>MAP</sub>)</div><div class="mv" id="mPeOpt">--</div></div>
+        <div class="m coral"><div class="ml">Error Ratio P<sub>e</sub> / P<sub>e,min</sub></div><div class="mv" id="mPeRatio">1.00&times;</div></div>
+      </div>
+      <div class="callout" id="mapCallout">
+        <strong>MAP Rule:</strong> Optimal threshold sits exactly where the weighted curves <i>p</i><sub>0</sub><i>f</i><sub>0</sub>(<i>y</i>) and <i>p</i><sub>1</sub><i>f</i><sub>1</sub>(<i>y</i>) cross! Lower SNR makes prior skew shift &lambda;<sub>MAP</sub> further away from <i>A</i>/2.
+      </div>
+    </div>
+
+    <div class="viz">
+      <div class="card">
+        <h2>Weighted Conditional PDFs p<sub>0</sub> f<sub>0</sub>(y) &amp; p<sub>1</sub> f<sub>1</sub>(y) with Shaded Error Tails</h2>
+        <canvas id="cvMapPdf" height="245"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#003E74"></i>p<sub>0</sub> f<sub>0</sub>(y) (Bit 0)</span>
+          <span><i class="sw" style="background:#0F766E"></i>p<sub>1</sub> f<sub>1</sub>(y) (Bit 1)</span>
+          <span><i class="sw" style="background:#C83E2B"></i>Your threshold &lambda;</span>
+          <span><i class="sw" style="background:#D97706"></i>Optimal &lambda;<sub>MAP</sub></span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Total Bit-Error Rate P<sub>e</sub>(&lambda;) vs. Threshold Choice &lambda; / A</h2>
+        <canvas id="cvMapCurve" height="225"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#003E74"></i>Total P<sub>e</sub>(&lambda;) = p<sub>0</sub>P<sub>e0</sub> + p<sub>1</sub>P<sub>e1</sub></span>
+          <span><i class="sw" style="background:#D97706"></i>Global minimum at &lambda;<sub>MAP</sub></span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function() {
+  // Tab switching
+  const tbtns = document.querySelectorAll('.tbtn');
+  const panels = { mf: document.getElementById('tab-mf'), map: document.getElementById('tab-map') };
+  let activeTab = 'mf';
+  tbtns.forEach(b => b.addEventListener('click', () => {
+    activeTab = b.dataset.tab;
+    tbtns.forEach(x => x.classList.toggle('active', x === b));
+    Object.keys(panels).forEach(k => panels[k].classList.toggle('active', k === activeTab));
+    drawAll();
+  }));
+
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 220));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(260, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function erf(x) {
+    const s = x < 0 ? -1 : 1; x = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * x);
+    const y = 1 - (((((1.061405429*t - 1.453152027)*t) + 1.421413741)*t - 0.284496736)*t + 0.254829592)*t * Math.exp(-x*x);
+    return s * y;
+  }
+  function Q(x) { return 0.5 * (1 - erf(x / Math.SQRT2)); }
+  function gaussRand() {
+    let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  // ===== TAB 1: MATCHED FILTER =====
+  const mfPulse = document.getElementById('mfPulse');
+  const mfFilter = document.getElementById('mfFilter');
+  const slTime = document.getElementById('slTime');
+  const slMfNoise = document.getElementById('slMfNoise');
+  const btnMfPlay = document.getElementById('btnMfPlay');
+  const btnMfNoise = document.getElementById('btnMfNoise');
+
+  const N = 240; // domain [-0.4, 2.2]
+  const tMin = -0.4, tMax = 2.2;
+  let wNoise = new Float32Array(N);
+  function genNoise() { for (let i = 0; i < N; i++) wNoise[i] = gaussRand(); }
+  genNoise();
+
+  let playing = false;
+  btnMfPlay.addEventListener('click', () => {
+    playing = !playing;
+    btnMfPlay.textContent = playing ? '\u23F8 Pause' : '\u25B6 Animate Slide';
+  });
+  btnMfNoise.addEventListener('click', () => { genNoise(); drawMf(); });
+
+  function evalPulse(type, tau) {
+    if (tau < 0 || tau > 1) return 0;
+    if (type === 'rect') return 1.0;
+    if (type === 'ramp') return Math.sqrt(3) * tau; // unit energy on [0,1]
+    if (type === 'biphase') return tau < 0.5 ? 1.0 : -1.0;
+    if (type === 'halfsine') return Math.SQRT2 * Math.sin(Math.PI * tau);
+    return 0;
+  }
+  function evalFilter(pulseType, filtType, tau) {
+    if (tau < 0 || tau > 1) return 0;
+    if (filtType === 'matched') return evalPulse(pulseType, 1.0 - tau);
+    if (filtType === 'unreversed') return evalPulse(pulseType, tau);
+    return 1.0; // mismatched rect
+  }
+
+  function drawMf() {
+    const pType = mfPulse.value;
+    const fType = mfFilter.value;
+    const tCur = parseFloat(slTime.value);
+    const sigW = parseFloat(slMfNoise.value);
+    document.getElementById('vTime').textContent = tCur.toFixed(2) + ' T\u209B';
+    document.getElementById('vMfNoise').textContent = sigW.toFixed(2);
+
+    const dt = (tMax - tMin) / (N - 1);
+    const gArr = new Float32Array(N);
+    const xArr = new Float32Array(N);
+    const hSlide = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const tau = tMin + i * dt;
+      gArr[i] = evalPulse(pType, tau);
+      xArr[i] = gArr[i] + sigW * wNoise[i];
+      hSlide[i] = evalFilter(pType, fType, tCur - tau);
+    }
+
+    // Compute full convolution y(t) and clean g_o(t) for t in [0, 2]
+    const M = 160;
+    const goOut = new Float32Array(M);
+    const yOut = new Float32Array(M);
+    for (let k = 0; k < M; k++) {
+      const tk = (2.0 * k) / (M - 1);
+      let sClean = 0, sNoisy = 0;
+      for (let i = 0; i < N; i++) {
+        const tau = tMin + i * dt;
+        const hv = evalFilter(pType, fType, tk - tau);
+        sClean += gArr[i] * hv * dt;
+        sNoisy += xArr[i] * hv * dt;
+      }
+      goOut[k] = sClean;
+      yOut[k] = sNoisy;
+    }
+
+    // Compute exact continuous SNR metrics at t = 1.0
+    let Eg = 0, Eh = 0, goT = 0;
+    const K = 200;
+    for (let j = 0; j < K; j++) {
+      const u = (j + 0.5) / K;
+      const gv = evalPulse(pType, u);
+      const hv = evalFilter(pType, fType, 1.0 - u);
+      const hraw = evalFilter(pType, fType, u);
+      Eg += gv * gv / K;
+      Eh += hraw * hraw / K;
+      goT += gv * hv / K;
+    }
+    const n0Half = Math.max(0.01, sigW * sigW * dt * 1.5);
+    const snrMaxLin = Eg / n0Half;
+    const snrGotLin = (goT * goT) / Math.max(1e-9, n0Half * Eh);
+    const snrMaxDb = 10 * Math.log10(snrMaxLin);
+    const snrGotDb = 10 * Math.log10(Math.max(1e-6, snrGotLin));
+    const lossDb = Math.max(0, snrMaxDb - snrGotDb);
+
+    const curIdx = Math.min(M - 1, Math.max(0, Math.round((tCur / 2.0) * (M - 1))));
+    document.getElementById('mSnrGot').textContent = snrGotDb.toFixed(1) + ' dB';
+    document.getElementById('mSnrMax').textContent = snrMaxDb.toFixed(1) + ' dB';
+    document.getElementById('mLoss').textContent = lossDb > 30 ? 'Inf (Null!)' : '-' + lossDb.toFixed(1) + ' dB';
+    document.getElementById('mGoVal').textContent = goOut[curIdx].toFixed(2);
+
+    const cBox = document.getElementById('mfCallout');
+    if (lossDb < 0.05) {
+      cBox.innerHTML = '<strong>Cauchy&ndash;Schwarz equality achieved!</strong> <i>h</i>(<i>t</i>) = <i>g</i>(<i>T<sub>b</sub></i> &minus; <i>t</i>) achieves the theoretical maximum peak SNR 2<i>E</i>/<i>N</i><sub>0</sub> at <i>t</i> = <i>T<sub>b</sub></i> regardless of pulse shape.';
+    } else if (lossDb > 20) {
+      cBox.innerHTML = '<strong>Orthogonal mismatch!</strong> Integrating a zero-mean Manchester bi-phase pulse with a flat rectangular LPF cancels the signal completely at <i>t</i> = <i>T<sub>b</sub></i>!';
+    } else {
+      cBox.innerHTML = '<strong>Suboptimal filter (&minus;' + lossDb.toFixed(1) + ' dB loss):</strong> Because <i>h</i>(<i>t</i>) does not match the time-reversed pulse <i>g</i>(<i>T<sub>b</sub></i>&minus;<i>t</i>), signal correlation falls short of Cauchy&ndash;Schwarz equality.';
+    }
+
+    // Draw Top Canvas
+    const c1 = setupCanvas(document.getElementById('cvMfTop'));
+    const x1 = c1.ctx, W1 = c1.w, H1 = c1.h;
+    x1.clearRect(0, 0, W1, H1);
+    const pL = 38, pR = 14, pT = 16, pB = 24;
+    const pw = W1 - pL - pR, ph = H1 - pT - pB;
+    const mx1 = t => pL + ((t - tMin) / (tMax - tMin)) * pw;
+    const my1 = v => pT + ph * 0.56 - (v / 2.4) * (ph * 0.52);
+
+    x1.strokeStyle = '#E5EDF5'; x1.lineWidth = 1;
+    [0, 1, 2].forEach(t => {
+      x1.beginPath(); x1.moveTo(mx1(t), pT); x1.lineTo(mx1(t), H1 - pB); x1.stroke();
+      x1.fillStyle = '#64748B'; x1.font = '10px sans-serif'; x1.textAlign = 'center';
+      x1.fillText(t === 0 ? '0' : t + 'Tb', mx1(t), H1 - 7);
+    });
+    x1.beginPath(); x1.moveTo(pL, my1(0)); x1.lineTo(W1 - pR, my1(0)); x1.stroke();
+
+    // Noisy x(tau)
+    x1.strokeStyle = 'rgba(148,163,184,0.85)'; x1.lineWidth = 1.4;
+    x1.beginPath();
+    for (let i = 0; i < N; i++) {
+      const px = mx1(tMin + i * dt), py = my1(Math.max(-2.1, Math.min(2.3, xArr[i])));
+      if (i === 0) x1.moveTo(px, py); else x1.lineTo(px, py);
+    }
+    x1.stroke();
+
+    // Clean g(tau)
+    x1.strokeStyle = '#003E74'; x1.lineWidth = 2.4;
+    x1.beginPath();
+    for (let i = 0; i < N; i++) {
+      const px = mx1(tMin + i * dt), py = my1(gArr[i]);
+      if (i === 0) x1.moveTo(px, py); else x1.lineTo(px, py);
+    }
+    x1.stroke();
+
+    // Sliding h(t - tau) with light teal fill
+    x1.strokeStyle = '#0F766E'; x1.fillStyle = 'rgba(15,118,110,0.16)'; x1.lineWidth = 2.2;
+    x1.beginPath(); x1.moveTo(mx1(tMin), my1(0));
+    for (let i = 0; i < N; i++) x1.lineTo(mx1(tMin + i * dt), my1(hSlide[i]));
+    x1.lineTo(mx1(tMax), my1(0)); x1.closePath(); x1.fill(); x1.stroke();
+
+    // Draw Output Canvas
+    const c2 = setupCanvas(document.getElementById('cvMfOut'));
+    const x2 = c2.ctx, W2 = c2.w, H2 = c2.h;
+    x2.clearRect(0, 0, W2, H2);
+    const pw2 = W2 - pL - pR, ph2 = H2 - pT - pB;
+    const mx2 = t => pL + (t / 2.0) * pw2;
+    const my2 = v => pT + ph2 * 0.65 - (v / 1.5) * (ph2 * 0.58);
+
+    x2.strokeStyle = '#E5EDF5'; x2.lineWidth = 1;
+    [0, 0.5, 1.0, 1.5, 2.0].forEach(t => {
+      x2.beginPath(); x2.moveTo(mx2(t), pT); x2.lineTo(mx2(t), H2 - pB); x2.stroke();
+      x2.fillStyle = '#64748B'; x2.font = '10px sans-serif'; x2.textAlign = 'center';
+      x2.fillText(t.toFixed(1) + 'Tb', mx2(t), H2 - 7);
+    });
+    x2.beginPath(); x2.moveTo(pL, my2(0)); x2.lineTo(W2 - pR, my2(0)); x2.stroke();
+
+    // Optimal sample marker at t = Tb
+    x2.strokeStyle = '#0F766E'; x2.setLineDash([5, 3]); x2.lineWidth = 1.8;
+    x2.beginPath(); x2.moveTo(mx2(1.0), pT); x2.lineTo(mx2(1.0), H2 - pB); x2.stroke();
+    x2.setLineDash([]);
+
+    // Noisy output
+    x2.strokeStyle = 'rgba(200,62,43,0.78)'; x2.lineWidth = 1.8;
+    x2.beginPath();
+    for (let k = 0; k < M; k++) {
+      const tk = (2.0 * k) / (M - 1);
+      if (k === 0) x2.moveTo(mx2(tk), my2(yOut[k])); else x2.lineTo(mx2(tk), my2(yOut[k]));
+    }
+    x2.stroke();
+
+    // Clean g_o(t)
+    x2.strokeStyle = '#003E74'; x2.lineWidth = 2.6;
+    x2.beginPath();
+    for (let k = 0; k < M; k++) {
+      const tk = (2.0 * k) / (M - 1);
+      if (k === 0) x2.moveTo(mx2(tk), my2(goOut[k])); else x2.lineTo(mx2(tk), my2(goOut[k]));
+    }
+    x2.stroke();
+
+    // Current time dot
+    x2.fillStyle = '#D97706';
+    x2.beginPath(); x2.arc(mx2(tCur), my2(goOut[curIdx]), 5, 0, 2 * Math.PI); x2.fill();
+    x2.strokeStyle = '#fff'; x2.lineWidth = 1.5; x2.stroke();
+  }
+
+  // ===== TAB 2: MAP THRESHOLD =====
+  const slP1 = document.getElementById('slP1');
+  const slAsig = document.getElementById('slAsig');
+  const slLam = document.getElementById('slLam');
+
+  function computePe(lamNorm, p1, asig) {
+    const p0 = 1 - p1;
+    return p0 * Q(lamNorm * asig) + p1 * Q((1 - lamNorm) * asig);
+  }
+  function optLam(p1, asig) {
+    return 0.5 - (1.0 / (asig * asig)) * Math.log(p1 / (1 - p1));
+  }
+
+  document.getElementById('btnSnapMap').addEventListener('click', () => {
+    const lo = optLam(parseFloat(slP1.value), parseFloat(slAsig.value));
+    slLam.value = Math.max(-0.3, Math.min(1.3, lo)).toFixed(2);
+    drawMap();
+  });
+  document.getElementById('btnSnapMl').addEventListener('click', () => {
+    slLam.value = '0.50';
+    drawMap();
+  });
+
+  function drawMap() {
+    const p1 = parseFloat(slP1.value);
+    const p0 = 1 - p1;
+    const asig = parseFloat(slAsig.value);
+    const lam = parseFloat(slLam.value);
+    const lamOpt = optLam(p1, asig);
+    const peCur = computePe(lam, p1, asig);
+    const peOpt = computePe(lamOpt, p1, asig);
+
+    document.getElementById('vP1').textContent = p1.toFixed(2) + ' (p\u2080=' + p0.toFixed(2) + ')';
+    document.getElementById('vAsig').textContent = asig.toFixed(2) + ' (' + (20 * Math.log10(asig)).toFixed(1) + ' dB)';
+    document.getElementById('vLam').textContent = lam.toFixed(2) + ' A';
+    document.getElementById('mLamOpt').textContent = lamOpt.toFixed(3);
+    document.getElementById('mPeCur').textContent = peCur < 1e-4 ? peCur.toExponential(2) : (peCur * 100).toFixed(2) + '%';
+    document.getElementById('mPeOpt').textContent = peOpt < 1e-4 ? peOpt.toExponential(2) : (peOpt * 100).toFixed(2) + '%';
+    document.getElementById('mPeRatio').textContent = (peCur / Math.max(1e-12, peOpt)).toFixed(2) + '\u00D7';
+
+    // 1. Weighted PDFs
+    const c1 = setupCanvas(document.getElementById('cvMapPdf'));
+    const x1 = c1.ctx, W1 = c1.w, H1 = c1.h;
+    x1.clearRect(0, 0, W1, H1);
+    const pL = 36, pR = 14, pT = 18, pB = 26;
+    const pw = W1 - pL - pR, ph = H1 - pT - pB;
+    const yMin = -0.8, yMax = 1.8;
+    const sig = 1.0 / asig;
+    const mx = y => pL + ((y - yMin) / (yMax - yMin)) * pw;
+    const peak = Math.max(p0, p1) / (sig * Math.sqrt(2 * Math.PI));
+    const my = v => H1 - pB - (v / (peak * 1.15)) * ph;
+
+    const f0 = y => p0 * Math.exp(-0.5 * (y / sig) * (y / sig)) / (sig * Math.sqrt(2 * Math.PI));
+    const f1 = y => p1 * Math.exp(-0.5 * ((y - 1) / sig) * ((y - 1) / sig)) / (sig * Math.sqrt(2 * Math.PI));
+
+    // Axis
+    x1.strokeStyle = '#CBD5E1'; x1.lineWidth = 1.2;
+    x1.beginPath(); x1.moveTo(pL, H1 - pB); x1.lineTo(W1 - pR, H1 - pB); x1.stroke();
+    [0, 0.5, 1].forEach(yv => {
+      x1.fillStyle = '#64748B'; x1.font = '10px sans-serif'; x1.textAlign = 'center';
+      x1.fillText(yv === 0 ? '0' : (yv === 1 ? 'A' : 'A/2'), mx(yv), H1 - 8);
+    });
+
+    // Shaded error tails
+    x1.fillStyle = 'rgba(200,62,43,0.28)';
+    x1.beginPath(); x1.moveTo(mx(lam), H1 - pB);
+    for (let i = 0; i <= 80; i++) {
+      const y = lam + ((yMax - lam) * i) / 80;
+      x1.lineTo(mx(y), my(f0(y)));
+    }
+    x1.lineTo(mx(yMax), H1 - pB); x1.closePath(); x1.fill();
+
+    x1.fillStyle = 'rgba(217,119,6,0.28)';
+    x1.beginPath(); x1.moveTo(mx(yMin), H1 - pB);
+    for (let i = 0; i <= 80; i++) {
+      const y = yMin + ((lam - yMin) * i) / 80;
+      x1.lineTo(mx(y), my(f1(y)));
+    }
+    x1.lineTo(mx(lam), H1 - pB); x1.closePath(); x1.fill();
+
+    // Curves
+    x1.strokeStyle = '#003E74'; x1.lineWidth = 2.4;
+    x1.beginPath();
+    for (let i = 0; i <= 180; i++) {
+      const y = yMin + ((yMax - yMin) * i) / 180;
+      if (i === 0) x1.moveTo(mx(y), my(f0(y))); else x1.lineTo(mx(y), my(f0(y)));
+    }
+    x1.stroke();
+
+    x1.strokeStyle = '#0F766E'; x1.lineWidth = 2.4;
+    x1.beginPath();
+    for (let i = 0; i <= 180; i++) {
+      const y = yMin + ((yMax - yMin) * i) / 180;
+      if (i === 0) x1.moveTo(mx(y), my(f1(y))); else x1.lineTo(mx(y), my(f1(y)));
+    }
+    x1.stroke();
+
+    // Optimal lambda line
+    if (lamOpt >= yMin && lamOpt <= yMax) {
+      x1.strokeStyle = '#D97706'; x1.setLineDash([5, 3]); x1.lineWidth = 2.0;
+      x1.beginPath(); x1.moveTo(mx(lamOpt), pT); x1.lineTo(mx(lamOpt), H1 - pB); x1.stroke();
+      x1.setLineDash([]);
+    }
+    // User lambda line
+    x1.strokeStyle = '#C83E2B'; x1.lineWidth = 2.2;
+    x1.beginPath(); x1.moveTo(mx(lam), pT); x1.lineTo(mx(lam), H1 - pB); x1.stroke();
+
+    // 2. Total Pe(lambda) curve
+    const c2 = setupCanvas(document.getElementById('cvMapCurve'));
+    const x2 = c2.ctx, W2 = c2.w, H2 = c2.h;
+    x2.clearRect(0, 0, W2, H2);
+    const lMin = -0.3, lMax = 1.3;
+    const mx2 = l => pL + ((l - lMin) / (lMax - lMin)) * (W2 - pL - pR);
+    let maxPe = 0.01;
+    for (let i = 0; i <= 100; i++) {
+      const lv = lMin + ((lMax - lMin) * i) / 100;
+      const pv = computePe(lv, p1, asig);
+      if (pv > maxPe) maxPe = pv;
+    }
+    const my2 = pv => H2 - pB - (pv / (maxPe * 1.1)) * (H2 - pT - pB);
+
+    x2.strokeStyle = '#E5EDF5'; x2.lineWidth = 1;
+    [0, 0.5, 1.0].forEach(lv => {
+      x2.beginPath(); x2.moveTo(mx2(lv), pT); x2.lineTo(mx2(lv), H2 - pB); x2.stroke();
+      x2.fillStyle = '#64748B'; x2.font = '10px sans-serif'; x2.textAlign = 'center';
+      x2.fillText(lv.toFixed(1) + 'A', mx2(lv), H2 - 8);
+    });
+
+    x2.strokeStyle = '#003E74'; x2.lineWidth = 2.5;
+    x2.beginPath();
+    for (let i = 0; i <= 140; i++) {
+      const lv = lMin + ((lMax - lMin) * i) / 140;
+      const pv = computePe(lv, p1, asig);
+      if (i === 0) x2.moveTo(mx2(lv), my2(pv)); else x2.lineTo(mx2(lv), my2(pv));
+    }
+    x2.stroke();
+
+    // Optimal dot
+    if (lamOpt >= lMin && lamOpt <= lMax) {
+      x2.fillStyle = '#D97706';
+      x2.beginPath(); x2.arc(mx2(lamOpt), my2(peOpt), 5.5, 0, 2 * Math.PI); x2.fill();
+    }
+    // Current dot
+    x2.fillStyle = '#C83E2B';
+    x2.beginPath(); x2.arc(mx2(lam), my2(peCur), 5.5, 0, 2 * Math.PI); x2.fill();
+    x2.strokeStyle = '#fff'; x2.lineWidth = 1.6; x2.stroke();
+  }
+
+  function drawAll() {
+    if (activeTab === 'mf') drawMf(); else drawMap();
+  }
+
+  [mfPulse, mfFilter, slTime, slMfNoise].forEach(el => el.addEventListener('input', drawMf));
+  [slP1, slAsig, slLam].forEach(el => el.addEventListener('input', drawMap));
+  window.addEventListener('resize', drawAll);
+
+  function tick() {
+    if (playing && activeTab === 'mf') {
+      let t = parseFloat(slTime.value) + 0.014;
+      if (t > 2.0) t = 0.0;
+      slTime.value = t.toFixed(2);
+      drawMf();
+    }
+    requestAnimationFrame(tick);
+  }
+  drawAll();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

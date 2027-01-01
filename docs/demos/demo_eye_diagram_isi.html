@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 8 — Interactive Pulse Shaping, ISI &amp; Eye Diagram Lab</title>
+<style>
+  :root {
+    --navy:#002147; --blue:#003E74; --cyan:#0091D4; --teal:#0F766E;
+    --coral:#C83E2B; --amber:#D97706; --bg:#F8FAFC; --card:#FFFFFF;
+    --border:#D6E0EB; --text:#1A2433; --muted:#5C6B7A;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header {
+    background:linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #005A9C 100%);
+    color:#fff; padding:16px 24px; border-bottom:4px solid var(--cyan);
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  }
+  header h1 { font-size:1.2rem; font-weight:700; }
+  header .sub { font-size:0.84rem; color:#CBE2F2; margin-top:2px; }
+  .badge { background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); padding:4px 11px; border-radius:999px; font-size:0.76rem; font-weight:600; }
+  main { max-width:1420px; margin:0 auto; padding:18px 24px 28px; display:grid; grid-template-columns:335px 1fr; gap:18px; }
+  @media (max-width:980px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,33,71,0.05); }
+  .card h2 { font-size:0.95rem; color:var(--navy); border-bottom:2px solid #E6EEF6; padding-bottom:6px; margin-bottom:11px; display:flex; justify-content:space-between; align-items:center; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl-top { display:flex; justify-content:space-between; font-size:0.83rem; font-weight:600; color:var(--navy); margin-bottom:4px; }
+  .ctrl-val { color:var(--cyan); font-family:"SF Mono",Menlo,Consolas,monospace; font-weight:700; }
+  input[type=range] { width:100%; accent-color:var(--blue); cursor:pointer; }
+  select { width:100%; padding:7px 9px; border:1px solid var(--border); border-radius:6px; font-size:0.85rem; background:#FBFDFF; color:var(--text); }
+  .preset-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .pbtn { padding:5px 9px; font-size:0.74rem; font-weight:700; border-radius:5px; border:1px solid #C5D7E8; background:#F1F7FD; color:var(--blue); cursor:pointer; }
+  .pbtn:hover { background:#DCECF9; }
+  .btn-row { display:flex; gap:8px; margin-bottom:12px; }
+  .btn { flex:1; padding:8px 10px; border-radius:7px; border:1px solid var(--blue); background:var(--blue); color:#fff; font-size:0.83rem; font-weight:700; cursor:pointer; }
+  .btn:hover { background:var(--navy); }
+  .btn.sec { background:#fff; color:var(--navy); border-color:var(--border); }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .m { background:#F5F9FC; border:1px solid #DCE7F2; border-left:3px solid var(--blue); border-radius:6px; padding:7px 9px; }
+  .m.teal { border-left-color:var(--teal); }
+  .m.coral { border-left-color:var(--coral); }
+  .m.amber { border-left-color:var(--amber); }
+  .m .ml { font-size:0.7rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .m .mv { font-size:1.0rem; font-weight:800; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:2px; }
+  .callout { margin-top:11px; padding:10px 11px; border-radius:7px; background:#FFFBEB; border-left:4px solid var(--amber); font-size:0.81rem; color:#5A3800; line-height:1.4; }
+  .callout.bad { background:#FEF2F0; border-left-color:var(--coral); color:#7F1D1D; }
+  .callout.good { background:#ECFDF5; border-left-color:var(--teal); color:#0B4F3A; }
+  .viz { display:flex; flex-direction:column; gap:15px; }
+  .viz-2 { display:grid; grid-template-columns:1fr 1fr; gap:15px; }
+  @media (max-width:820px) { .viz-2 { grid-template-columns:1fr; } }
+  canvas { width:100%; display:block; background:#FCFDFE; border:1px solid #E1EAF2; border-radius:7px; }
+  .legend { display:flex; flex-wrap:wrap; gap:13px; font-size:0.76rem; color:var(--muted); margin-top:6px; font-weight:600; }
+  .sw { width:11px; height:3px; border-radius:2px; display:inline-block; margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>IMPERIAL &middot; ELEC50002 Communications &middot; Lecture 8</h1>
+    <div class="sub">Interactive Baseband Pulse Shaping, Inter-Symbol Interference (ISI) &amp; Eye Diagram Lab</div>
+  </div>
+  <div class="badge">Offline HTML5 / Canvas Visualizer</div>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Transmitter &amp; Channel Controls</h2>
+
+    <div class="preset-row">
+      <button class="pbtn" data-p="rc-clean">Clean RC (&alpha;=0.35)</button>
+      <button class="pbtn" data-p="sinc-jitter">Sinc + Jitter Hazard</button>
+      <button class="pbtn" data-p="rect-isi">Bandlimited Rect (ISI!)</button>
+      <button class="pbtn" data-p="pam4">4-PAM Multi-Eye</button>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Pulse Shape</span></div>
+      <select id="selPulse">
+        <option value="rc" selected>Raised Cosine (Nyquist Zero-ISI)</option>
+        <option value="rect">Rectangular Pulse (NRZ)</option>
+      </select>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Modulation Alphabet</span></div>
+      <select id="selMod">
+        <option value="2" selected>2-PAM (Binary &plusmn;1)</option>
+        <option value="4">4-PAM (&plusmn;1, &plusmn;3 normalized)</option>
+      </select>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Raised-Cosine Roll-off &alpha;</span><span class="ctrl-val" id="vAlpha">0.35</span></div>
+      <input type="range" id="slAlpha" min="0.00" max="1.00" step="0.05" value="0.35">
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Channel Cutoff B<sub>ch</sub> / R<sub>s</sub></span><span class="ctrl-val" id="vBch">1.20 (Wide)</span></div>
+      <input type="range" id="slBch" min="0.30" max="1.50" step="0.05" value="1.20">
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Sampling Timing Offset &Delta;t / T</span><span class="ctrl-val" id="vOffset">0.00 T</span></div>
+      <input type="range" id="slOffset" min="-0.35" max="0.35" step="0.02" value="0.00">
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>AWGN Noise Std &sigma;</span><span class="ctrl-val" id="vNoise">0.03</span></div>
+      <input type="range" id="slNoise" min="0.00" max="0.35" step="0.01" value="0.03">
+    </div>
+
+    <div class="btn-row">
+      <button class="btn" id="btnRegen">New Random Bits</button>
+      <button class="btn sec" id="btnReset">Reset</button>
+    </div>
+
+    <div class="metrics">
+      <div class="m teal">
+        <div class="ml">Vertical Eye Opening</div>
+        <div class="mv" id="mEyeH">100%</div>
+      </div>
+      <div class="m">
+        <div class="ml">Pulse BW B = (1+&alpha;)/(2T)</div>
+        <div class="mv" id="mBw">0.68 R<sub>s</sub></div>
+      </div>
+      <div class="m amber">
+        <div class="ml">Timing Margin</div>
+        <div class="mv" id="mTime">88%</div>
+      </div>
+      <div class="m coral">
+        <div class="ml">Sampled ISI RMS</div>
+        <div class="mv" id="mIsi">0.000</div>
+      </div>
+    </div>
+
+    <div id="callout" class="callout good">
+      <strong>Nyquist Zero-ISI achieved!</strong> Every neighboring pulse passes cleanly through zero at <i>t</i> = <i>kT</i>, leaving the eye wide open.
+    </div>
+  </div>
+
+  <div class="viz">
+    <div class="viz-2">
+      <div class="card">
+        <h2>Eye Diagram (Overlaid 2T Traces)
+          <span style="font-size:0.75rem;color:var(--muted)" id="eyeStatus">EYE OPEN</span>
+        </h2>
+        <canvas id="cvEye" height="270"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#003E74"></i>Overlaid received traces</span>
+          <span><i class="sw" style="background:#0F766E"></i>Sampling instant t = &Delta;t</span>
+          <span><i class="sw" style="background:#C83E2B"></i>Decision threshold</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Single Pulse p(t) &amp; Spectrum |P(f)|&sup2; (dB)</h2>
+        <canvas id="cvPulse" height="270"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#003E74"></i>Effective pulse p(t)</span>
+          <span><i class="sw" style="background:#C83E2B"></i>Spectrum |P(f)|&sup2; (dB)</span>
+          <span><i class="sw" style="background:#D97706"></i>Channel cutoff B<sub>ch</sub></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Transmitted &amp; Received Time-Domain Waveform y(t) = &Sigma; b[n] p(t &minus; nT) + w(t)</h2>
+      <canvas id="cvWave" height="215"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:#003E74"></i>Received waveform y(t)</span>
+        <span><i class="sw" style="background:#0F766E"></i>Sampled values y[k]</span>
+        <span><i class="sw" style="background:#D97706"></i>Ideal symbol amplitudes b[k]</span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function() {
+  const selPulse = document.getElementById('selPulse');
+  const selMod = document.getElementById('selMod');
+  const slAlpha = document.getElementById('slAlpha');
+  const slBch = document.getElementById('slBch');
+  const slOffset = document.getElementById('slOffset');
+  const slNoise = document.getElementById('slNoise');
+
+  const SPP = 32; // samples per symbol T
+  const N_SYM = 96; // symbols for eye diagram
+  const SPAN = 6; // pulse spans [-SPAN*T, +SPAN*T]
+  let symbols = [];
+  let noiseArr = [];
+
+  function gaussRand() {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  function genSymbols() {
+    const M = parseInt(selMod.value, 10);
+    symbols = [];
+    for (let i = 0; i < N_SYM; i++) {
+      if (M === 2) symbols.push(Math.random() < 0.5 ? -1 : 1);
+      else {
+        const vals = [-1, -1/3, 1/3, 1];
+        symbols.push(vals[Math.floor(Math.random() * 4)]);
+      }
+    }
+    noiseArr = new Float32Array(N_SYM * SPP);
+    for (let i = 0; i < noiseArr.length; i++) noiseArr[i] = gaussRand();
+  }
+
+  function rcPulse(t, alpha) {
+    const eps = 1e-6;
+    const sinc = Math.abs(t) < eps ? 1.0 : Math.sin(Math.PI * t) / (Math.PI * t);
+    if (alpha < 1e-4) return sinc;
+    const denom = 1.0 - Math.pow(2 * alpha * t, 2);
+    if (Math.abs(denom) < 1e-5) {
+      return (Math.PI / 4.0) * (Math.sin(Math.PI / (2 * alpha)) / (Math.PI / (2 * alpha)));
+    }
+    return sinc * Math.cos(Math.PI * alpha * t) / denom;
+  }
+
+  function buildEffectivePulse(pulseType, alpha, bCh) {
+    const halfN = SPAN * SPP;
+    const L = 2 * halfN + 1;
+    const raw = new Float32Array(L);
+    for (let i = 0; i < L; i++) {
+      const t = (i - halfN) / SPP;
+      if (pulseType === 'rc') {
+        raw[i] = rcPulse(t, alpha);
+      } else {
+        raw[i] = (t >= -0.5 && t < 0.5) ? 1.0 : 0.0;
+      }
+    }
+    // Apply smooth 4th-order-like lowpass channel filter of cutoff bCh (cycles per T) via windowed sinc convolution
+    if (bCh >= 1.48) return raw;
+    const hHalf = 3 * SPP;
+    const hLen = 2 * hHalf + 1;
+    const h = new Float32Array(hLen);
+    let hSum = 0;
+    for (let j = 0; j < hLen; j++) {
+      const tau = (j - hHalf) / SPP;
+      const win = 0.54 - 0.46 * Math.cos((2 * Math.PI * j) / (hLen - 1));
+      const val = (Math.abs(tau) < 1e-6 ? 2 * bCh : Math.sin(2 * Math.PI * bCh * tau) / (Math.PI * tau)) * win;
+      h[j] = val;
+      hSum += val;
+    }
+    for (let j = 0; j < hLen; j++) h[j] /= hSum;
+
+    const out = new Float32Array(L);
+    for (let i = 0; i < L; i++) {
+      let acc = 0;
+      for (let j = 0; j < hLen; j++) {
+        const idx = i - (j - hHalf);
+        if (idx >= 0 && idx < L) acc += raw[idx] * h[j];
+      }
+      out[i] = acc;
+    }
+    // Normalize peak at t=0 if non-zero
+    const peak = Math.max(0.25, out[halfN]);
+    for (let i = 0; i < L; i++) out[i] /= peak;
+    return out;
+  }
+
+  function computeSpectrumDb(pulse) {
+    const halfN = (pulse.length - 1) / 2;
+    const fMax = 2.0;
+    const Nf = 160;
+    const db = new Float32Array(Nf);
+    let maxMag = 1e-9;
+    const mags = new Float32Array(Nf);
+    for (let k = 0; k < Nf; k++) {
+      const f = (k / (Nf - 1)) * fMax;
+      let re = 0, im = 0;
+      for (let i = 0; i < pulse.length; i++) {
+        const t = (i - halfN) / SPP;
+        const ang = -2 * Math.PI * f * t;
+        re += pulse[i] * Math.cos(ang);
+        im += pulse[i] * Math.sin(ang);
+      }
+      const m = Math.sqrt(re * re + im * im);
+      mags[k] = m;
+      if (m > maxMag) maxMag = m;
+    }
+    for (let k = 0; k < Nf; k++) {
+      db[k] = Math.max(-45, 20 * Math.log10(Math.max(1e-4, mags[k] / maxMag)));
+    }
+    return { db, fMax };
+  }
+
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 220));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(260, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) {
+      cv.width = bw;
+      cv.height = bh;
+    }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function render() {
+    const pulseType = selPulse.value;
+    const M = parseInt(selMod.value, 10);
+    const alpha = parseFloat(slAlpha.value);
+    const bCh = parseFloat(slBch.value);
+    const offset = parseFloat(slOffset.value);
+    const sigma = parseFloat(slNoise.value);
+
+    slAlpha.disabled = (pulseType === 'rect');
+    document.getElementById('vAlpha').textContent = pulseType === 'rect' ? 'N/A (Rect)' : alpha.toFixed(2);
+    document.getElementById('vBch').textContent = bCh >= 1.48 ? 'Bypass (Ideal)' : bCh.toFixed(2) + ' R\u209B';
+    document.getElementById('vOffset').textContent = (offset >= 0 ? '+' : '') + offset.toFixed(2) + ' T';
+    document.getElementById('vNoise').textContent = sigma.toFixed(2);
+
+    const pulse = buildEffectivePulse(pulseType, alpha, bCh);
+    const halfN = SPAN * SPP;
+    const totalLen = N_SYM * SPP;
+    const waveClean = new Float32Array(totalLen);
+    const waveNoisy = new Float32Array(totalLen);
+
+    for (let n = 0; n < N_SYM; n++) {
+      const bn = symbols[n];
+      const center = n * SPP;
+      for (let j = -halfN; j <= halfN; j++) {
+        const idx = center + j;
+        if (idx >= 0 && idx < totalLen) waveClean[idx] += bn * pulse[j + halfN];
+      }
+    }
+    for (let i = 0; i < totalLen; i++) waveNoisy[i] = waveClean[i] + sigma * noiseArr[i];
+
+    // Measure sampled ISI & Eye Opening at t = kT + offset*T
+    const offSamp = Math.round(offset * SPP);
+    let isiSq = 0, count = 0;
+    let minPos = 1e9, maxNeg = -1e9;
+    const levels = M === 2 ? [-1, 1] : [-1, -1/3, 1/3, 1];
+    const sep = M === 2 ? 2.0 : 2.0 / 3.0;
+    let worstMargin = 1e9;
+
+    for (let k = SPAN + 2; k < N_SYM - SPAN - 2; k++) {
+      const idx = k * SPP + offSamp;
+      const y = waveNoisy[idx];
+      const yClean = waveClean[idx];
+      const ideal = symbols[k];
+      isiSq += (yClean - ideal) * (yClean - ideal);
+      count++;
+      if (M === 2) {
+        if (ideal > 0 && y < minPos) minPos = y;
+        if (ideal < 0 && y > maxNeg) maxNeg = y;
+      } else {
+        // distance to nearest threshold (-2/3, 0, +2/3)
+        let d = 1e9;
+        if (ideal > 0.5) d = y - 2/3;
+        else if (ideal > 0) d = Math.min(2/3 - y, y);
+        else if (ideal > -0.5) d = Math.min(-y, y + 2/3);
+        else d = -2/3 - y;
+        if (d < worstMargin) worstMargin = d;
+      }
+    }
+    const isiRms = Math.sqrt(isiSq / Math.max(1, count));
+    let eyePct = 0;
+    if (M === 2) eyePct = Math.max(0, Math.min(100, ((minPos - maxNeg) / 2.0) * 100));
+    else eyePct = Math.max(0, Math.min(100, (worstMargin / (sep / 2)) * 100));
+
+    // Estimate horizontal timing margin around center for 2-PAM/4-PAM
+    let openCols = 0;
+    for (let dx = -SPP/2; dx <= SPP/2; dx++) {
+      let ok = true;
+      for (let k = SPAN + 2; k < N_SYM - SPAN - 2; k++) {
+        const y = waveNoisy[k * SPP + dx];
+        const ideal = symbols[k];
+        if (M === 2) {
+          if ((ideal > 0 && y <= 0) || (ideal < 0 && y >= 0)) { ok = false; break; }
+        } else {
+          if ((ideal > 0.5 && y <= 2/3) || (ideal > 0 && ideal < 0.5 && (y <= 0 || y >= 2/3))
+           || (ideal < 0 && ideal > -0.5 && (y >= 0 || y <= -2/3)) || (ideal < -0.5 && y >= -2/3)) { ok = false; break; }
+        }
+      }
+      if (ok) openCols++;
+    }
+    const timePct = Math.round((openCols / (SPP + 1)) * 100);
+
+    document.getElementById('mEyeH').textContent = Math.round(eyePct) + '%';
+    document.getElementById('mBw').textContent = pulseType === 'rect' ? 'Infinite (1/f)' : ((1 + alpha) / 2).toFixed(2) + ' R\u209B';
+    document.getElementById('mTime').textContent = timePct + '%';
+    document.getElementById('mIsi').textContent = isiRms.toFixed(3);
+
+    const eyeSt = document.getElementById('eyeStatus');
+    const call = document.getElementById('callout');
+    if (eyePct < 15) {
+      eyeSt.textContent = 'EYE CLOSED (ERRORS!)'; eyeSt.style.color = '#C83E2B';
+      call.className = 'callout bad';
+      call.innerHTML = '<strong>Eye slammed shut!</strong> Severe ISI, timing offset, or noise is pushing symbols across the decision threshold.';
+    } else if (eyePct < 60) {
+      eyeSt.textContent = 'EYE PARTIALLY CLOSED'; eyeSt.style.color = '#D97706';
+      call.className = 'callout';
+      call.innerHTML = '<strong>Degraded margin:</strong> Notice how tightening channel bandwidth below <i>B</i> = (1+&alpha;)/2<i>T</i> or adding timing offset (&Delta;<i>t</i> &ne; 0) shrinks the eye height rapidly—especially for small &alpha;!';
+    } else {
+      eyeSt.textContent = 'EYE WIDE OPEN'; eyeSt.style.color = '#0F766E';
+      call.className = 'callout good';
+      call.innerHTML = '<strong>Clean Nyquist transmission!</strong> Compare &alpha;=0 (sinc) vs &alpha;=0.5 under a +0.15<i>T</i> timing offset to see why practical systems never use &alpha;=0.';
+    }
+
+    // ===== 1. Draw Eye Diagram =====
+    const eC = setupCanvas(document.getElementById('cvEye'));
+    const ex = eC.ctx, EW = eC.w, EH = eC.h;
+    ex.clearRect(0, 0, EW, EH);
+    const padL = 36, padR = 14, padT = 16, padB = 24;
+    const pw = EW - padL - padR, ph = EH - padT - padB;
+    const xEye = u => padL + ((u + 1) / 2) * pw; // u in [-1, 1] (2T window centered at t=0)
+    const yEye = v => padT + ph / 2 - (v / 1.55) * (ph / 2);
+
+    // Grid
+    ex.strokeStyle = '#E5EDF5'; ex.lineWidth = 1;
+    [-1, -0.5, 0, 0.5, 1].forEach(u => {
+      ex.beginPath(); ex.moveTo(xEye(u), padT); ex.lineTo(xEye(u), EH - padB); ex.stroke();
+      ex.fillStyle = '#64748B'; ex.font = '10px sans-serif'; ex.textAlign = 'center';
+      ex.fillText(u === 0 ? '0' : u + 'T', xEye(u), EH - 8);
+    });
+    [-1, 0, 1].forEach(v => {
+      ex.beginPath(); ex.moveTo(padL, yEye(v)); ex.lineTo(EW - padR, yEye(v)); ex.stroke();
+      ex.fillStyle = '#64748B'; ex.textAlign = 'right';
+      ex.fillText(v.toFixed(0), padL - 6, yEye(v) + 4);
+    });
+
+    // Decision thresholds
+    ex.strokeStyle = 'rgba(200,62,43,0.45)'; ex.setLineDash([4, 4]); ex.lineWidth = 1.3;
+    const thresh = M === 2 ? [0] : [-2/3, 0, 2/3];
+    thresh.forEach(th => {
+      ex.beginPath(); ex.moveTo(padL, yEye(th)); ex.lineTo(EW - padR, yEye(th)); ex.stroke();
+    });
+    ex.setLineDash([]);
+
+    // Traces (55 overlays of length 2T)
+    ex.strokeStyle = 'rgba(0, 62, 116, 0.32)'; ex.lineWidth = 1.35;
+    for (let k = SPAN + 2; k < N_SYM - SPAN - 2; k++) {
+      ex.beginPath();
+      for (let s = -SPP; s <= SPP; s++) {
+        const u = s / SPP;
+        const val = Math.max(-1.5, Math.min(1.5, waveNoisy[k * SPP + s]));
+        if (s === -SPP) ex.moveTo(xEye(u), yEye(val)); else ex.lineTo(xEye(u), yEye(val));
+      }
+      ex.stroke();
+    }
+
+    // Sampling line at offset
+    ex.strokeStyle = '#0F766E'; ex.lineWidth = 2.0; ex.setLineDash([5, 3]);
+    ex.beginPath(); ex.moveTo(xEye(offset), padT); ex.lineTo(xEye(offset), EH - padB); ex.stroke();
+    ex.setLineDash([]);
+
+    // ===== 2. Draw Single Pulse p(t) (top half) & Spectrum |P(f)|^2 dB (bottom half) =====
+    const pC = setupCanvas(document.getElementById('cvPulse'));
+    const px = pC.ctx, PW = pC.w, PH = pC.h;
+    px.clearRect(0, 0, PW, PH);
+    const midSplit = PH * 0.50;
+
+    // Top: pulse p(t) for t in [-4, 4]
+    const pL = 38, pR = 14, tTop = 14, tBot = midSplit - 18;
+    const tW = PW - pL - pR, tH = tBot - tTop;
+    const xt = t => pL + ((t + 4) / 8) * tW;
+    const yt = v => tTop + tH * 0.72 - v * (tH * 0.66);
+
+    px.strokeStyle = '#E5EDF5'; px.lineWidth = 1;
+    px.beginPath(); px.moveTo(pL, yt(0)); px.lineTo(PW - pR, yt(0)); px.stroke();
+    for (let k = -4; k <= 4; k++) {
+      px.beginPath(); px.moveTo(xt(k), tTop); px.lineTo(xt(k), tBot); px.stroke();
+    }
+    px.strokeStyle = '#003E74'; px.lineWidth = 2.2;
+    px.beginPath();
+    for (let i = -4 * SPP; i <= 4 * SPP; i++) {
+      const t = i / SPP;
+      const v = pulse[halfN + i];
+      if (i === -4 * SPP) px.moveTo(xt(t), yt(v)); else px.lineTo(xt(t), yt(v));
+    }
+    px.stroke();
+    // Mark integer sampling points kT
+    for (let k = -3; k <= 3; k++) {
+      const v = pulse[halfN + k * SPP];
+      px.fillStyle = k === 0 ? '#0F766E' : (Math.abs(v) > 0.04 ? '#C83E2B' : '#002147');
+      px.beginPath(); px.arc(xt(k), yt(v), 3.3, 0, 2 * Math.PI); px.fill();
+    }
+    px.fillStyle = '#002147'; px.font = 'bold 10px sans-serif'; px.textAlign = 'left';
+    px.fillText('p(t) with integer ticks kT', pL + 4, tTop + 10);
+
+    // Bottom: Spectrum |P(f)|^2 dB
+    const spec = computeSpectrumDb(pulse);
+    const sTop = midSplit + 8, sBot = PH - 22, sH = sBot - sTop;
+    const xf = f => pL + (f / spec.fMax) * tW;
+    const yf = db => sTop + ((0 - db) / 45) * sH;
+
+    px.strokeStyle = '#E5EDF5'; px.lineWidth = 1;
+    [0, -20, -40].forEach(db => {
+      px.beginPath(); px.moveTo(pL, yf(db)); px.lineTo(PW - pR, yf(db)); px.stroke();
+      px.fillStyle = '#64748B'; px.font = '10px sans-serif'; px.textAlign = 'right';
+      px.fillText(db, pL - 5, yf(db) + 3);
+    });
+    [0, 0.5, 1.0, 1.5, 2.0].forEach(f => {
+      px.beginPath(); px.moveTo(xf(f), sTop); px.lineTo(xf(f), sBot); px.stroke();
+      px.fillStyle = '#64748B'; px.textAlign = 'center';
+      px.fillText(f.toFixed(1) + 'R\u209B', xf(f), PH - 6);
+    });
+
+    // Channel cutoff marker
+    if (bCh < 1.48) {
+      px.strokeStyle = '#D97706'; px.setLineDash([4, 3]); px.lineWidth = 1.6;
+      px.beginPath(); px.moveTo(xf(bCh), sTop); px.lineTo(xf(bCh), sBot); px.stroke();
+      px.setLineDash([]);
+    }
+
+    px.strokeStyle = '#C83E2B'; px.lineWidth = 2.1;
+    px.beginPath();
+    for (let k = 0; k < spec.db.length; k++) {
+      const f = (k / (spec.db.length - 1)) * spec.fMax;
+      if (k === 0) px.moveTo(xf(f), yf(spec.db[k])); else px.lineTo(xf(f), yf(spec.db[k]));
+    }
+    px.stroke();
+
+    // ===== 3. Time-Domain Waveform =====
+    const wC = setupCanvas(document.getElementById('cvWave'));
+    const wx = wC.ctx, WW = wC.w, WH = wC.h;
+    wx.clearRect(0, 0, WW, WH);
+    const wL = 38, wR = 14, wT = 16, wB = 24;
+    const wW = WW - wL - wR, wH = WH - wT - wB;
+    const kStart = 12, kCount = 16;
+    const xw = s => wL + (s / (kCount * SPP)) * wW;
+    const yw = v => wT + wH / 2 - (v / 1.5) * (wH / 2);
+
+    wx.strokeStyle = '#E5EDF5'; wx.lineWidth = 1;
+    [-1, 0, 1].forEach(v => {
+      wx.beginPath(); wx.moveTo(wL, yw(v)); wx.lineTo(WW - wR, yw(v)); wx.stroke();
+      wx.fillStyle = '#64748B'; wx.font = '10px sans-serif'; wx.textAlign = 'right';
+      wx.fillText(v.toFixed(0), wL - 6, yw(v) + 4);
+    });
+
+    // Ideal stems
+    for (let k = 0; k <= kCount; k++) {
+      const sym = symbols[kStart + k];
+      const cx = xw(k * SPP);
+      wx.strokeStyle = 'rgba(217,119,6,0.55)'; wx.lineWidth = 1.5;
+      wx.beginPath(); wx.moveTo(cx, yw(0)); wx.lineTo(cx, yw(sym)); wx.stroke();
+      wx.fillStyle = '#D97706';
+      wx.beginPath(); wx.arc(cx, yw(sym), 3.0, 0, 2 * Math.PI); wx.fill();
+    }
+
+    // Received waveform
+    wx.strokeStyle = '#003E74'; wx.lineWidth = 2.0;
+    wx.beginPath();
+    for (let s = 0; s <= kCount * SPP; s++) {
+      const v = Math.max(-1.48, Math.min(1.48, waveNoisy[kStart * SPP + s]));
+      if (s === 0) wx.moveTo(xw(s), yw(v)); else wx.lineTo(xw(s), yw(v));
+    }
+    wx.stroke();
+
+    // Actual samples at kT + offset
+    for (let k = 0; k < kCount; k++) {
+      const s = k * SPP + offSamp;
+      if (s < 0 || s > kCount * SPP) continue;
+      const v = waveNoisy[kStart * SPP + s];
+      wx.fillStyle = '#0F766E';
+      wx.beginPath(); wx.arc(xw(s), yw(v), 4.0, 0, 2 * Math.PI); wx.fill();
+      wx.strokeStyle = '#fff'; wx.lineWidth = 1.2; wx.stroke();
+    }
+  }
+
+  document.querySelectorAll('[data-p]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.p;
+      if (p === 'rc-clean') { selPulse.value='rc'; selMod.value='2'; slAlpha.value=0.35; slBch.value=1.50; slOffset.value=0; slNoise.value=0.03; }
+      else if (p === 'sinc-jitter') { selPulse.value='rc'; selMod.value='2'; slAlpha.value=0.00; slBch.value=1.50; slOffset.value=0.16; slNoise.value=0.02; }
+      else if (p === 'rect-isi') { selPulse.value='rect'; selMod.value='2'; slBch.value=0.45; slOffset.value=0; slNoise.value=0.03; }
+      else if (p === 'pam4') { selPulse.value='rc'; selMod.value='4'; slAlpha.value=0.40; slBch.value=1.50; slOffset.value=0; slNoise.value=0.03; genSymbols(); }
+      render();
+    });
+  });
+
+  document.getElementById('btnRegen').addEventListener('click', () => { genSymbols(); render(); });
+  document.getElementById('btnReset').addEventListener('click', () => {
+    selPulse.value='rc'; selMod.value='2'; slAlpha.value=0.35; slBch.value=1.20; slOffset.value=0; slNoise.value=0.03;
+    genSymbols(); render();
+  });
+  selMod.addEventListener('change', () => { genSymbols(); render(); });
+  [selPulse, slAlpha, slBch, slOffset, slNoise].forEach(el => el.addEventListener('input', render));
+  window.addEventListener('resize', render);
+
+  genSymbols();
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 10 — Signal-Space Geometry &amp; Binary Modulation Explorer</title>
+<style>
+  :root {
+    --navy:#002147; --blue:#003E74; --cyan:#0091D4; --teal:#0F766E;
+    --coral:#C83E2B; --amber:#D97706; --bg:#F8FAFC; --card:#FFFFFF;
+    --border:#D6E0EB; --text:#1A2433; --muted:#5C6B7A;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header {
+    background:linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #005A9C 100%);
+    color:#fff; padding:16px 24px; border-bottom:4px solid var(--cyan);
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  }
+  header h1 { font-size:1.2rem; font-weight:700; }
+  header .sub { font-size:0.84rem; color:#CBE2F2; margin-top:2px; }
+  .badge { background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); padding:4px 11px; border-radius:999px; font-size:0.76rem; font-weight:600; }
+  main { max-width:1400px; margin:0 auto; padding:18px 24px 28px; display:grid; grid-template-columns:335px 1fr; gap:18px; }
+  @media (max-width:980px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,33,71,0.05); }
+  .card h2 { font-size:0.95rem; color:var(--navy); border-bottom:2px solid #E6EEF6; padding-bottom:6px; margin-bottom:11px; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl-top { display:flex; justify-content:space-between; font-size:0.83rem; font-weight:600; color:var(--navy); margin-bottom:4px; }
+  .ctrl-val { color:var(--cyan); font-family:"SF Mono",Menlo,Consolas,monospace; font-weight:700; }
+  input[type=range] { width:100%; accent-color:var(--blue); cursor:pointer; }
+  .preset-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .pbtn { flex:1; min-width:90px; padding:7px 8px; font-size:0.77rem; font-weight:700; border-radius:6px; border:1px solid #C5D7E8; background:#F1F7FD; color:var(--blue); cursor:pointer; }
+  .pbtn.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .m { background:#F5F9FC; border:1px solid #DCE7F2; border-left:3px solid var(--blue); border-radius:6px; padding:7px 9px; }
+  .m.teal { border-left-color:var(--teal); }
+  .m.coral { border-left-color:var(--coral); }
+  .m.amber { border-left-color:var(--amber); }
+  .m .ml { font-size:0.7rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .m .mv { font-size:1.0rem; font-weight:800; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:2px; }
+  .callout { margin-top:11px; padding:10px 11px; border-radius:7px; background:#FFFBEB; border-left:4px solid var(--amber); font-size:0.81rem; color:#5A3800; line-height:1.4; }
+  .viz-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:850px) { .viz-2 { grid-template-columns:1fr; } }
+  canvas { width:100%; display:block; background:#FCFDFE; border:1px solid #E1EAF2; border-radius:7px; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:0.76rem; color:var(--muted); margin-top:6px; font-weight:600; }
+  .sw { width:11px; height:3px; border-radius:2px; display:inline-block; margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>IMPERIAL &middot; ELEC50002 Communications &middot; Lecture 10</h1>
+    <div class="sub">Signal-Space Geometry Explorer: Antipodal vs. Orthogonal Constellations &amp; 2D AWGN Projection</div>
+  </div>
+  <div class="badge">Offline HTML5 / Canvas Lab</div>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Constellation &amp; SNR Controls</h2>
+    <div class="preset-row">
+      <button class="pbtn active" data-mode="bpsk">BPSK (180&deg;)</button>
+      <button class="pbtn" data-mode="bfsk">BFSK (90&deg;)</button>
+      <button class="pbtn" data-mode="ask">ASK (OOK)</button>
+      <button class="pbtn" data-mode="custom">Custom Angle &theta;</button>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Vector Angle &theta; between s<sub>0</sub> &amp; s<sub>1</sub></span><span class="ctrl-val" id="vTheta">180&deg;</span></div>
+      <input type="range" id="slTheta" min="20" max="180" step="2" value="180">
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Average E<sub>b</sub> / N<sub>0</sub> (dB)</span><span class="ctrl-val" id="vEbN0">6.0 dB</span></div>
+      <input type="range" id="slEbN0" min="0.0" max="12.0" step="0.2" value="6.0">
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Monte Carlo Samples</span><span class="ctrl-val" id="vSamples">500</span></div>
+      <input type="range" id="slSamples" min="100" max="1500" step="100" value="500">
+    </div>
+
+    <div class="metrics">
+      <div class="m teal"><div class="ml">Squared Distance d&sup2; / E<sub>b</sub></div><div class="mv" id="mD2">4.00</div></div>
+      <div class="m"><div class="ml">Theoretical BER Q(&radic;(d&sup2;/2N<sub>0</sub>))</div><div class="mv" id="mBerTh">--</div></div>
+      <div class="m coral"><div class="ml">Simulated BER (Cloud)</div><div class="mv" id="mBerSim">--</div></div>
+      <div class="m amber"><div class="ml">Power Gap vs. BPSK</div><div class="mv" id="mGap">0.0 dB</div></div>
+    </div>
+
+    <div class="callout" id="callout">
+      <strong>Optimal Binary Geometry:</strong> Placing s<sub>0</sub> and s<sub>1</sub> at opposite poles (&theta; = 180&deg;) on the equal-energy circle maximizes <i>d</i>&sup2; = 2<i>E<sub>b</sub></i>(1 &minus; cos&theta;) = 4<i>E<sub>b</sub></i>, delivering a <strong>3.0 dB power saving</strong> over orthogonal BFSK (90&deg;) and ASK!
+    </div>
+  </div>
+
+  <div class="viz-2">
+    <div class="card">
+      <h2>2D Signal Space (&phi;<sub>1</sub>, &phi;<sub>2</sub>), AWGN Cloud &amp; ML Decision Boundary</h2>
+      <canvas id="cvSpace" height="380"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:#003E74"></i>s<sub>0</sub> &amp; received cloud</span>
+        <span><i class="sw" style="background:#0F766E"></i>s<sub>1</sub> &amp; received cloud</span>
+        <span><i class="sw" style="background:#C83E2B"></i>Decision errors (crossed bisector!)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>BER vs. E<sub>b</sub>/N<sub>0</sub> Curve (Current Scheme Highlighted)</h2>
+      <canvas id="cvBer" height="380"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:#0F766E"></i>BPSK (Antipodal, d&sup2;=4E<sub>b</sub>)</span>
+        <span><i class="sw" style="background:#0091D4"></i>ASK / BFSK (d&sup2;=2E<sub>b</sub>)</span>
+        <span><i class="sw" style="background:#C83E2B"></i>Active Scheme &amp; Operating Point</span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function() {
+  const slTheta = document.getElementById('slTheta');
+  const slEbN0 = document.getElementById('slEbN0');
+  const slSamples = document.getElementById('slSamples');
+  const pbtns = document.querySelectorAll('.pbtn');
+  let mode = 'bpsk';
+
+  function erf(x) {
+    const s = x < 0 ? -1 : 1; x = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * x);
+    const y = 1 - (((((1.061405429*t - 1.453152027)*t) + 1.421413741)*t - 0.284496736)*t + 0.254829592)*t * Math.exp(-x*x);
+    return s * y;
+  }
+  function Q(x) { return 0.5 * (1 - erf(x / Math.SQRT2)); }
+  function gaussRand() {
+    let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  // Pre-generate standard normal draws for smooth slider dragging
+  const MAX_S = 1500;
+  const nX = new Float32Array(MAX_S), nY = new Float32Array(MAX_S), bitArr = new Uint8Array(MAX_S);
+  for (let i = 0; i < MAX_S; i++) {
+    nX[i] = gaussRand(); nY[i] = gaussRand(); bitArr[i] = i % 2;
+  }
+
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 360));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(260, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  pbtns.forEach(b => b.addEventListener('click', () => {
+    mode = b.dataset.mode;
+    pbtns.forEach(x => x.classList.toggle('active', x === b));
+    if (mode === 'bpsk') slTheta.value = 180;
+    else if (mode === 'bfsk') slTheta.value = 90;
+    render();
+  }));
+  slTheta.addEventListener('input', () => {
+    if (mode === 'ask') {
+      mode = 'custom';
+      pbtns.forEach(x => x.classList.toggle('active', x.dataset.mode === 'custom'));
+    }
+    render();
+  });
+  [slEbN0, slSamples].forEach(el => el.addEventListener('input', render));
+
+  function getConstellation() {
+    // Normalize average energy Eb = 1
+    if (mode === 'ask') {
+      return { s0: [0, 0], s1: [Math.SQRT2, 0], d2: 2.0, label: 'ASK (OOK)' };
+    }
+    const th = parseFloat(slTheta.value) * Math.PI / 180;
+    const s0 = [1, 0];
+    const s1 = [Math.cos(th), Math.sin(th)];
+    const d2 = 2 * (1 - Math.cos(th));
+    const label = Math.abs(th - Math.PI) < 0.02 ? 'BPSK (Antipodal)' : (Math.abs(th - Math.PI/2) < 0.02 ? 'BFSK (Orthogonal)' : 'Custom (' + slTheta.value + '\u00B0)');
+    return { s0, s1, d2, label };
+  }
+
+  function render() {
+    const ebDb = parseFloat(slEbN0.value);
+    const ebLin = Math.pow(10, ebDb / 10);
+    const nSamp = parseInt(slSamples.value, 10);
+    const { s0, s1, d2, label } = getConstellation();
+
+    slTheta.disabled = (mode === 'ask');
+    document.getElementById('vTheta').textContent = mode === 'ask' ? 'N/A (OOK)' : slTheta.value + '\u00B0';
+    document.getElementById('vEbN0').textContent = ebDb.toFixed(1) + ' dB';
+    document.getElementById('vSamples').textContent = String(nSamp);
+
+    // Noise variance per dimension = N0/2 = Eb / (2 * ebLin) = 1 / (2 * ebLin)
+    const sigma = 1.0 / Math.sqrt(2 * ebLin);
+    const berTh = Q(Math.sqrt(d2 * ebLin / 2.0));
+    const gapDb = 10 * Math.log10(4.0 / Math.max(1e-6, d2));
+
+    // Simulate ML decisions
+    let errs = 0;
+    const pts = [];
+    for (let i = 0; i < nSamp; i++) {
+      const b = bitArr[i];
+      const sx = b === 0 ? s0[0] : s1[0];
+      const sy = b === 0 ? s0[1] : s1[1];
+      const rx = sx + sigma * nX[i];
+      const ry = sy + sigma * nY[i];
+      const d0 = (rx - s0[0])**2 + (ry - s0[1])**2;
+      const d1 = (rx - s1[0])**2 + (ry - s1[1])**2;
+      const dec = d1 < d0 ? 1 : 0;
+      const isErr = dec !== b;
+      if (isErr) errs++;
+      pts.push({ rx, ry, b, isErr });
+    }
+    const berSim = errs / nSamp;
+
+    document.getElementById('mD2').textContent = d2.toFixed(2) + ' E\u209B';
+    document.getElementById('mBerTh').textContent = berTh < 1e-3 ? berTh.toExponential(2) : (berTh * 100).toFixed(2) + '%';
+    document.getElementById('mBerSim').textContent = berSim === 0 ? '0 / ' + nSamp : (berSim * 100).toFixed(2) + '% (' + errs + ')';
+    document.getElementById('mGap').textContent = gapDb < 0.05 ? '0.0 dB (Opt)' : '+' + gapDb.toFixed(1) + ' dB';
+
+    const cb = document.getElementById('callout');
+    if (mode === 'ask') {
+      cb.innerHTML = '<strong>ASK / OOK at fixed E<sub>b</sub>:</strong> Because bit 0 sends zero energy, bit 1 must be at &radic;(2E<sub>b</sub>) to keep average energy E<sub>b</sub>. The distance is d = &radic;(2E<sub>b</sub>) — identical BER to BFSK (3 dB worse than BPSK)!';
+    } else if (gapDb < 0.1) {
+      cb.innerHTML = '<strong>BPSK achieves the sphere bound:</strong> Opposite poles maximize Euclidean distance d = 2&radic;E<sub>b</sub>, giving the lowest possible binary BER in AWGN!';
+    } else {
+      cb.innerHTML = '<strong>' + label + ':</strong> d&sup2; = ' + d2.toFixed(2) + 'E<sub>b</sub>. You need <strong>+' + gapDb.toFixed(1) + ' dB more transmit power</strong> to match BPSK\'s BER!';
+    }
+
+    // ===== 1. Draw Signal Space =====
+    const c1 = setupCanvas(document.getElementById('cvSpace'));
+    const ctx = c1.ctx, W = c1.w, H = c1.h;
+    ctx.clearRect(0, 0, W, H);
+    const cx = W * 0.50, cy = H * 0.54;
+    const sc = Math.min(W, H) * 0.25;
+    const mx = x => cx + x * sc;
+    const my = y => cy - y * sc;
+
+    // Equal-energy circle (r = 1 = sqrt(Eb))
+    if (mode !== 'ask') {
+      ctx.strokeStyle = '#CBD5E1'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, sc, 0, 2 * Math.PI); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Axes
+    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(16, cy); ctx.lineTo(W - 16, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, 16); ctx.lineTo(cx, H - 16); ctx.stroke();
+    ctx.fillStyle = '#475569'; ctx.font = 'bold 11px sans-serif';
+    ctx.fillText('\u03C6\u2081', W - 26, cy - 6);
+    ctx.fillText('\u03C6\u2082', cx + 8, 26);
+
+    // Perpendicular bisector decision boundary
+    const midX = 0.5 * (s0[0] + s1[0]), midY = 0.5 * (s0[1] + s1[1]);
+    const dx = s1[0] - s0[0], dy = s1[1] - s0[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const px = -dy / len, py = dx / len;
+    ctx.strokeStyle = '#D97706'; ctx.setLineDash([6, 4]); ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(mx(midX - 3.5 * px), my(midY - 3.5 * py));
+    ctx.lineTo(mx(midX + 3.5 * px), my(midY + 3.5 * py));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Cloud points
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      ctx.fillStyle = p.isErr ? 'rgba(200,62,43,0.85)' : (p.b === 0 ? 'rgba(0,62,116,0.34)' : 'rgba(15,118,110,0.34)');
+      ctx.beginPath(); ctx.arc(mx(p.rx), my(p.ry), p.isErr ? 3.2 : 2.3, 0, 2 * Math.PI); ctx.fill();
+    }
+
+    // Distance line between s0 & s1
+    ctx.strokeStyle = '#002147'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(mx(s0[0]), my(s0[1])); ctx.lineTo(mx(s1[0]), my(s1[1])); ctx.stroke();
+
+    // Signal points
+    [[s0, '#003E74', 's\u2080'], [s1, '#0F766E', 's\u2081']].forEach(([s, col, nm]) => {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(mx(s[0]), my(s[1]), 6.5, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = col; ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(nm, mx(s[0]) + 10, my(s[1]) - 8);
+    });
+
+    // ===== 2. Draw BER Curve =====
+    const c2 = setupCanvas(document.getElementById('cvBer'));
+    const bx = c2.ctx, BW = c2.w, BH = c2.h;
+    bx.clearRect(0, 0, BW, BH);
+    const pL = 48, pR = 16, pT = 18, pB = 34;
+    const pw = BW - pL - pR, ph = BH - pT - pB;
+    const xMap = db => pL + (db / 12.0) * pw;
+    const yMap = pe => {
+      const lg = Math.max(-6, Math.min(-0.3, Math.log10(Math.max(1e-7, pe))));
+      return pT + ((-0.3 - lg) / 5.7) * ph;
+    };
+
+    // Grid
+    bx.strokeStyle = '#E5EDF5'; bx.lineWidth = 1;
+    [-1, -2, -3, -4, -5, -6].forEach(e => {
+      const y = yMap(Math.pow(10, e));
+      bx.beginPath(); bx.moveTo(pL, y); bx.lineTo(BW - pR, y); bx.stroke();
+      bx.fillStyle = '#64748B'; bx.font = '10px sans-serif'; bx.textAlign = 'right';
+      bx.fillText('10^' + e, pL - 6, y + 3);
+    });
+    [0, 2, 4, 6, 8, 10, 12].forEach(db => {
+      const x = xMap(db);
+      bx.beginPath(); bx.moveTo(x, pT); bx.lineTo(x, BH - pB); bx.stroke();
+      bx.fillStyle = '#64748B'; bx.textAlign = 'center';
+      bx.fillText(db + ' dB', x, BH - 12);
+    });
+
+    function plotCurve(d2Factor, col, lw, dash) {
+      bx.strokeStyle = col; bx.lineWidth = lw; bx.setLineDash(dash || []);
+      bx.beginPath();
+      for (let i = 0; i <= 100; i++) {
+        const db = (12 * i) / 100;
+        const lin = Math.pow(10, db / 10);
+        const pe = Q(Math.sqrt(d2Factor * lin / 2.0));
+        if (i === 0) bx.moveTo(xMap(db), yMap(pe)); else bx.lineTo(xMap(db), yMap(pe));
+      }
+      bx.stroke();
+      bx.setLineDash([]);
+    }
+    plotCurve(4.0, '#0F766E', 2.0, [5, 3]); // BPSK ref
+    plotCurve(2.0, '#0091D4', 2.0, [5, 3]); // ASK/BFSK ref
+    plotCurve(d2, '#C83E2B', 2.8, []);      // Active scheme
+
+    // Operating point
+    bx.fillStyle = '#C83E2B';
+    bx.beginPath(); bx.arc(xMap(ebDb), yMap(berTh), 6, 0, 2 * Math.PI); bx.fill();
+    bx.strokeStyle = '#fff'; bx.lineWidth = 2; bx.stroke();
+
+    bx.fillStyle = '#475569'; bx.font = 'bold 11px sans-serif'; bx.textAlign = 'center';
+    bx.fillText('Average E\u209B / N\u2080 (dB)', pL + pw / 2, BH - 1);
+  }
+
+  window.addEventListener('resize', render);
+  render();
+})();
+</script>
+</body>
+</html>

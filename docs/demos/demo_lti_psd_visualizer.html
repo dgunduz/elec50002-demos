@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 3 — Interactive Autocorrelation &amp; LTI PSD Visualizer</title>
+<style>
+  :root {
+    --navy: #002147; --blue: #003E74; --cyan: #0091D4; --ice: #EFF6FF;
+    --bg: #F8FAFC; --slate: #1E293B; --muted: #64748B; --border: #CBD5E1;
+    --coral: #C83E2B; --teal: #0F766E; --amber: #D97706;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--slate); line-height: 1.4; }
+  header { background: var(--navy); color: #fff; padding: 13px 24px; border-bottom: 4px solid var(--cyan); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  header .brand { font-weight: 800; letter-spacing: 0.08em; font-size: 1.08rem; }
+  header .brand span { color: #7DD3FC; font-weight: 400; letter-spacing: 0; font-size: 0.88rem; margin-left: 10px; }
+  header .pill { background: var(--cyan); padding: 4px 10px; border-radius: 4px; font-size: 0.78rem; font-weight: 700; }
+  main { max-width: 1340px; margin: 16px auto; padding: 0 18px 26px; display: grid; grid-template-columns: 325px 1fr; gap: 16px; }
+  @media (max-width: 920px) { main { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,33,71,0.06); }
+  h2 { font-size: 0.93rem; color: var(--navy); margin-bottom: 9px; border-bottom: 2px solid var(--ice); padding-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
+  .seg-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 13px; }
+  .seg-btn { border: 1px solid var(--border); background: var(--bg); color: var(--navy); padding: 7px 10px; border-radius: 6px; font-size: 0.8rem; cursor: pointer; text-align: left; }
+  .seg-btn strong { display: block; font-size: 0.81rem; }
+  .seg-btn small { color: var(--muted); font-size: 0.72rem; }
+  .seg-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .seg-btn.active small { color: #BAE6FD; }
+  .control { margin-bottom: 10px; }
+  .control label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 3px; }
+  .control label > span:last-child { color: var(--cyan); font-family: ui-monospace, Menlo, monospace; }
+  sub, sup { line-height: 0; font-size: 0.72em; }
+  input[type=range] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+  .btn { flex: 1; border: none; padding: 8px 10px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; background: var(--cyan); color: #fff; }
+  .btn.sec { background: var(--navy); }
+  .grid-right { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .full-span { grid-column: 1 / -1; }
+  @media (max-width: 780px) { .grid-right { grid-template-columns: 1fr; } }
+  canvas { width: 100%; display: block; border-radius: 5px; }
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .metric { background: var(--ice); border-left: 4px solid var(--blue); border-radius: 6px; padding: 8px 11px; }
+  .metric .lbl { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+  .metric .val { font-size: 1.15rem; font-weight: 800; color: var(--navy); font-family: ui-monospace, Menlo, monospace; }
+  .formula-box { background: #FFFBEB; border-left: 4px solid var(--amber); padding: 9px 11px; border-radius: 5px; font-size: 0.79rem; color: #78350F; margin-top: 10px; }
+  .notation-box { background: var(--ice); border-left: 4px solid var(--navy); padding: 8px 11px; border-radius: 5px; font-size: 0.74rem; color: var(--slate); margin-top: 9px; line-height: 1.48; }
+  .notation-box strong { color: var(--navy); }
+  .notation-box .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">IMPERIAL <span>ELEC50002 Communications · Lecture 3</span></div>
+  <div class="pill">Interactive Autocorrelation &amp; LTI PSD Visualizer</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Input WSS Process X(t)</h2>
+    <div class="seg-group" id="in_group">
+      <button class="seg-btn active" onclick="setInput('white', this)">
+        <strong>White Gaussian Noise</strong>
+        <small>S<sub>X</sub>(f) = N<sub>0</sub>/2 = 1.0 (flat across frequency)</small>
+      </button>
+      <button class="seg-btn" onclick="setInput('exp', this)">
+        <strong>Exponential ACF (Lorentzian PSD)</strong>
+        <small>R<sub>X</sub>(&tau;) = e<sup>-a|&tau;|</sup> &harr; S<sub>X</sub>(f) = 2a / (a&sup2; + (2&pi;f)&sup2;)</small>
+      </button>
+      <button class="seg-btn" onclick="setInput('band', this)">
+        <strong>Bandlimited Sinc Process</strong>
+        <small>S<sub>X</sub>(f) = &Pi;(f / 2B<sub>0</sub>) with B<sub>0</sub> = 3 Hz</small>
+      </button>
+    </div>
+
+    <h2>2. LTI Filter H(f)</h2>
+    <div class="seg-group" id="filt_group">
+      <button class="seg-btn active" onclick="setFilter('comb', this)">
+        <strong>Delay-and-Add Comb Filter</strong>
+        <small>Y(t) = &frac12;[X(t) + X(t - T)] &rArr; |H(f)|&sup2; = cos&sup2;(&pi;fT)</small>
+      </button>
+      <button class="seg-btn" onclick="setFilter('lpf', this)">
+        <strong>Ideal Low-Pass Filter</strong>
+        <small>|H(f)|&sup2; = 1 for |f| &le; B, else 0</small>
+      </button>
+      <button class="seg-btn" onclick="setFilter('rc', this)">
+        <strong>1st-Order RC Low-Pass Filter</strong>
+        <small>|H(f)|&sup2; = 1 / (1 + (f / f<sub>0</sub>)&sup2;)</small>
+      </button>
+      <button class="seg-btn" onclick="setFilter('bpf', this)">
+        <strong>Ideal Bandpass Filter</strong>
+        <small>Passband around &plusmn;f<sub>c</sub> with half-width B</small>
+      </button>
+    </div>
+
+    <h2>3. Filter Parameters</h2>
+    <div class="control" id="c_p1">
+      <label id="l_p1"><span>Delay T</span> <span id="v_p1">0.40 s</span></label>
+      <input type="range" id="p1" min="0.10" max="1.20" step="0.02" value="0.40">
+    </div>
+    <div class="control" id="c_p2" style="display:none;">
+      <label id="l_p2"><span>Center Frequency f<sub>c</sub></span> <span id="v_p2">2.5 Hz</span></label>
+      <input type="range" id="p2" min="1.0" max="4.2" step="0.1" value="2.5">
+    </div>
+
+    <div class="btn-row">
+      <button class="btn" id="btn_anim" onclick="toggleAnim()">&#9724; Pause Wave</button>
+      <button class="btn sec" onclick="reseed()">&#8635; New Noise</button>
+    </div>
+
+    <div class="formula-box" id="formula_box"></div>
+
+    <div class="notation-box">
+      <strong>ELEC50002 Notation Conventions</strong><br>
+      <strong>Normalized sinc:</strong> sinc(<i>x</i>) = sin(&pi;<i>x</i>) / (&pi;<i>x</i>) for <i>x</i> &ne; 0, sinc(0) = 1 <span class="muted">(zeros at integers <i>x</i> = &plusmn;1, &plusmn;2, &hellip;; not sin(<i>x</i>)/<i>x</i>)</span>.<br>
+      <strong>Unit rectangle:</strong> &Pi;(<i>u</i>) = 1 for |<i>u</i>| &le; &frac12;, else 0 <span class="muted">(so &Pi;(<i>f</i> / 2<i>B</i>) = 1 for |<i>f</i>| &le; <i>B</i>)</span>.
+    </div>
+  </section>
+
+  <section class="grid-right">
+    <div class="metrics full-span">
+      <div class="metric">
+        <div class="lbl" id="ml_px">Input Power P<sub>X</sub></div>
+        <div class="val" id="m_px">—</div>
+      </div>
+      <div class="metric" style="border-left-color:var(--cyan);">
+        <div class="lbl" id="ml_py">Output Power P<sub>Y</sub> = &int;|H|&sup2;S<sub>X</sub>df</div>
+        <div class="val" id="m_py">—</div>
+      </div>
+      <div class="metric" style="border-left-color:var(--teal);">
+        <div class="lbl" id="ml_ratio">Power Attenuation (P<sub>Y</sub> / P<sub>X</sub>)</div>
+        <div class="val" id="m_ratio">—</div>
+      </div>
+    </div>
+
+    <div class="card full-span">
+      <h2><span>Frequency Domain: Spectral Sculpting &nbsp; S<sub>Y</sub>(f) = |H(f)|&sup2; S<sub>X</sub>(f)</span> <span style="font-size:0.75rem;color:var(--muted);font-weight:500;">Grey: S<sub>X</sub>(f) &nbsp;|&nbsp; Amber dashed: |H(f)|&sup2; &nbsp;|&nbsp; Cyan filled: S<sub>Y</sub>(f)</span></h2>
+      <canvas id="c_psd" height="215"></canvas>
+    </div>
+
+    <div class="card">
+      <h2><span>Autocorrelation: R<sub>X</sub>(&tau;) vs R<sub>Y</sub>(&tau;)</span> <span id="acf_sub" style="font-size:0.74rem;color:var(--muted);font-weight:500;">Exact Inverse FT of PSD</span></h2>
+      <canvas id="c_acf" height="195"></canvas>
+    </div>
+
+    <div class="card">
+      <h2><span>Live Realization: X(t) &rarr; Y(t)</span> <span id="time_sub" style="font-size:0.74rem;color:var(--muted);font-weight:500;">Grey: Input X(t) | Navy: Output Y(t)</span></h2>
+      <canvas id="c_time" height="195"></canvas>
+    </div>
+  </section>
+</main>
+
+<script>
+const FMAX = 6.0;      // Hz display limit
+const NF = 512;        // frequency samples over [-FMAX, FMAX]
+const df = (2 * FMAX) / NF;
+let inputType = 'white';
+let filterType = 'comb';
+let animating = true;
+let phaseShift = 0;
+
+// Pre-generate random Fourier phases for smooth live realization synthesis
+const N_MODES = 180;
+let randPhases = new Float64Array(N_MODES);
+let randAmps = new Float64Array(N_MODES);
+function reseed() {
+  for (let k = 0; k < N_MODES; k++) {
+    randPhases[k] = Math.random() * 2 * Math.PI;
+    // Rayleigh amplitude for complex Gaussian Fourier coefficients
+    let u = Math.random(); while (u === 0) u = Math.random();
+    randAmps[k] = Math.sqrt(-Math.log(u));
+  }
+}
+reseed();
+
+function sinc(x) {
+  if (Math.abs(x) < 1e-8) return 1.0;
+  const px = Math.PI * x;
+  return Math.sin(px) / px;
+}
+
+const EXP_A = 3.5;
+const EXP_P = 2.5;
+const BAND_B0 = 3.0;
+
+function Sx(f) {
+  if (inputType === 'white') return 1.0;
+  if (inputType === 'exp') {
+    return (2 * EXP_A * EXP_P) / (EXP_A * EXP_A + Math.pow(2 * Math.PI * f, 2));
+  }
+  return Math.abs(f) <= BAND_B0 ? 1.0 : 0.0;
+}
+
+function exactRxCont(tau) {
+  if (inputType === 'exp') return EXP_P * Math.exp(-EXP_A * Math.abs(tau));
+  if (inputType === 'band') return 2 * BAND_B0 * sinc(2 * BAND_B0 * tau);
+  return 0; // white input uses Dirac impulse δ(τ)
+}
+
+function quadCosIntegral(fLo, fHi, fn, tau, nSteps) {
+  if (fHi <= fLo) return 0;
+  const h = (fHi - fLo) / nSteps;
+  let sum = 0;
+  for (let i = 0; i < nSteps; i++) {
+    const f = fLo + (i + 0.5) * h;
+    sum += fn(f) * Math.cos(2 * Math.PI * f * tau);
+  }
+  return 2 * sum * h;
+}
+
+function exactRyCont(tau, p1, p2) {
+  if (inputType === 'white') {
+    if (filterType === 'lpf') return 2 * p1 * sinc(2 * p1 * tau);
+    if (filterType === 'rc') return Math.PI * p1 * Math.exp(-2 * Math.PI * p1 * Math.abs(tau));
+    if (filterType === 'bpf') {
+      if (p1 < p2) return 4 * p1 * sinc(2 * p1 * tau) * Math.cos(2 * Math.PI * p2 * tau);
+      const bTot = p2 + p1;
+      return 2 * bTot * sinc(2 * bTot * tau);
+    }
+    return 0; // white + comb uses 3 Dirac impulses
+  }
+  if (inputType === 'exp') {
+    if (filterType === 'comb') {
+      return 0.25 * (2 * exactRxCont(tau) + exactRxCont(tau + p1) + exactRxCont(tau - p1));
+    }
+    if (filterType === 'rc') {
+      const b = 2 * Math.PI * p1;
+      const at = Math.abs(tau);
+      if (Math.abs(b - EXP_A) < 1e-5) {
+        return 0.5 * EXP_P * (1 + EXP_A * at) * Math.exp(-EXP_A * at);
+      }
+      return EXP_P * (b * (b * Math.exp(-EXP_A * at) - EXP_A * Math.exp(-b * at))) / (b * b - EXP_A * EXP_A);
+    }
+    if (filterType === 'lpf') {
+      return quadCosIntegral(0, p1, f => Sx(f), tau, 220);
+    }
+    if (filterType === 'bpf') {
+      const fLo = Math.max(0, p2 - p1), fHi = p2 + p1;
+      return quadCosIntegral(fLo, fHi, f => Sx(f), tau, 220);
+    }
+  }
+  // bandlimited sinc process (strictly zero for |f| > BAND_B0)
+  if (filterType === 'comb') {
+    return 0.25 * (2 * exactRxCont(tau) + exactRxCont(tau + p1) + exactRxCont(tau - p1));
+  }
+  if (filterType === 'lpf') {
+    const bEff = Math.min(p1, BAND_B0);
+    return 2 * bEff * sinc(2 * bEff * tau);
+  }
+  if (filterType === 'rc') {
+    return quadCosIntegral(0, BAND_B0, f => 1.0 / (1.0 + Math.pow(f / p1, 2)), tau, 220);
+  }
+  if (filterType === 'bpf') {
+    const fLo = Math.max(0, p2 - p1);
+    const fHi = Math.min(BAND_B0, p2 + p1);
+    if (fHi <= fLo) return 0;
+    const bw = fHi - fLo;
+    return 2 * bw * sinc(bw * tau) * Math.cos(Math.PI * (fHi + fLo) * tau);
+  }
+  return 0;
+}
+
+function exactPowers(p1, p2) {
+  if (inputType === 'white') {
+    if (filterType === 'comb') return { px: Infinity, py: Infinity, beq: null };
+    if (filterType === 'lpf') return { px: Infinity, py: 2 * p1, beq: p1 };
+    if (filterType === 'rc') return { px: Infinity, py: Math.PI * p1, beq: 0.5 * Math.PI * p1 };
+    if (filterType === 'bpf') {
+      const bw = p1 < p2 ? 2 * p1 : (p2 + p1);
+      return { px: Infinity, py: 2 * bw, beq: bw };
+    }
+  }
+  if (inputType === 'exp') {
+    const px = EXP_P;
+    if (filterType === 'comb') return { px, py: 0.5 * EXP_P * (1 + Math.exp(-EXP_A * p1)), beq: null };
+    if (filterType === 'lpf') return { px, py: (2 * EXP_P / Math.PI) * Math.atan((2 * Math.PI * p1) / EXP_A), beq: null };
+    if (filterType === 'rc') {
+      const b = 2 * Math.PI * p1;
+      return { px, py: EXP_P * b / (EXP_A + b), beq: null };
+    }
+    if (filterType === 'bpf') {
+      const fLo = Math.max(0, p2 - p1), fHi = p2 + p1;
+      return { px, py: (2 * EXP_P / Math.PI) * (Math.atan((2 * Math.PI * fHi) / EXP_A) - Math.atan((2 * Math.PI * fLo) / EXP_A)), beq: null };
+    }
+  }
+  // bandlimited sinc process
+  const px = 2 * BAND_B0;
+  if (filterType === 'comb') return { px, py: 0.5 * px * (1 + sinc(2 * BAND_B0 * p1)), beq: null };
+  if (filterType === 'lpf') return { px, py: 2 * Math.min(p1, BAND_B0), beq: null };
+  if (filterType === 'rc') return { px, py: 2 * p1 * Math.atan(BAND_B0 / p1), beq: null };
+  if (filterType === 'bpf') {
+    const fLo = Math.max(0, p2 - p1), fHi = Math.min(BAND_B0, p2 + p1);
+    return { px, py: fHi > fLo ? 2 * (fHi - fLo) : 0, beq: null };
+  }
+  return { px: 0, py: 0, beq: null };
+}
+
+function H2(f) {
+  const p1 = parseFloat(document.getElementById('p1').value);
+  const p2 = parseFloat(document.getElementById('p2').value);
+  if (filterType === 'comb') {
+    const c = Math.cos(Math.PI * f * p1);
+    return c * c;
+  }
+  if (filterType === 'lpf') return Math.abs(f) <= p1 ? 1.0 : 0.0;
+  if (filterType === 'rc') return 1.0 / (1.0 + Math.pow(f / p1, 2));
+  if (filterType === 'bpf') return (Math.abs(Math.abs(f) - p2) <= p1) ? 1.0 : 0.0;
+  return 1.0;
+}
+
+function Hphase(f) {
+  const p1 = parseFloat(document.getElementById('p1').value);
+  if (filterType === 'comb') return -Math.PI * f * p1;
+  if (filterType === 'rc') return -Math.atan(f / p1);
+  return 0;
+}
+
+function setInput(t, btn) {
+  inputType = t;
+  document.querySelectorAll('#in_group .seg-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  updateStatic();
+}
+
+function setFilter(t, btn) {
+  filterType = t;
+  document.querySelectorAll('#filt_group .seg-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const p1 = document.getElementById('p1');
+  const l1 = document.getElementById('l_p1');
+  const c2 = document.getElementById('c_p2');
+  c2.style.display = 'none';
+  if (t === 'comb') {
+    l1.innerHTML = '<span>Delay T</span> <span id="v_p1"></span>';
+    p1.min = 0.10; p1.max = 1.20; p1.step = 0.02; p1.value = 0.40;
+  } else if (t === 'lpf') {
+    l1.innerHTML = '<span>Cutoff Bandwidth B</span> <span id="v_p1"></span>';
+    p1.min = 0.3; p1.max = 5.5; p1.step = 0.1; p1.value = 1.6;
+  } else if (t === 'rc') {
+    l1.innerHTML = '<span>3-dB Cutoff f<sub>0</sub></span> <span id="v_p1"></span>';
+    p1.min = 0.25; p1.max = 4.5; p1.step = 0.05; p1.value = 1.0;
+  } else if (t === 'bpf') {
+    l1.innerHTML = '<span>Half-Bandwidth B</span> <span id="v_p1"></span>';
+    p1.min = 0.2; p1.max = 1.5; p1.step = 0.05; p1.value = 0.6;
+    c2.style.display = 'block';
+  }
+  updateStatic();
+}
+
+function toggleAnim() {
+  animating = !animating;
+  document.getElementById('btn_anim').innerHTML = animating ? '&#9724; Pause Wave' : '&#9654; Play Wave';
+}
+
+function setupCanvas(id, h) {
+  const c = document.getElementById(id);
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth;
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+
+function updateStatic() {
+  const p1 = parseFloat(document.getElementById('p1').value);
+  const p2 = parseFloat(document.getElementById('p2').value);
+  const v1 = document.getElementById('v_p1');
+  if (filterType === 'comb') v1.textContent = p1.toFixed(2) + ' s';
+  else v1.textContent = p1.toFixed(2) + ' Hz';
+  document.getElementById('v_p2').textContent = p2.toFixed(1) + ' Hz';
+
+  // Formula note
+  const notes = {
+    comb: inputType === 'white'
+      ? `<strong>Dirac Echoes &amp; Spectral Notches!</strong> |H(f)|&sup2; = cos&sup2;(&pi;fT) carves zeros at f = &plusmn;${(0.5/p1).toFixed(2)}, &plusmn;${(1.5/p1).toFixed(2)} Hz. The white-noise impulse &delta;(&tau;) splits into three impulses: R<sub>Y</sub>(&tau;) = &frac12;&delta;(&tau;) + &frac14;&delta;(&tau;&minus;T) + &frac14;&delta;(&tau;+T) at &tau; = 0, &plusmn;${p1.toFixed(2)} s!`
+      : `<strong>Spectral Notches!</strong> |H(f)|&sup2; = cos&sup2;(&pi;fT) creates zeros at f = &plusmn;${(0.5/p1).toFixed(2)}, &plusmn;${(1.5/p1).toFixed(2)} Hz. Notice the twin echo peaks in R<sub>Y</sub>(&tau;) at &tau; = &plusmn;T = &plusmn;${p1.toFixed(2)} s!`,
+    lpf: inputType === 'white'
+      ? `<strong>Bandwidth &harr; Memory:</strong> Ideal LPF cuts white noise beyond |f| = ${p1.toFixed(1)} Hz, turning the impulse R<sub>X</sub>(&tau;) = &delta;(&tau;) into R<sub>Y</sub>(&tau;) = 2B sinc(2B&tau;) with finite power P<sub>Y</sub> = ${(2*p1).toFixed(2)} W!`
+      : `<strong>Bandwidth &harr; Memory:</strong> Ideal LPF cuts all power beyond |f| = ${p1.toFixed(1)} Hz. Narrower B makes R<sub>Y</sub>(&tau;) wider and waveforms smoother!`,
+    rc: inputType === 'white'
+      ? `<strong>RC Smoothing:</strong> 1st-order filter attenuates as 1/f&sup2;, turning the impulse &delta;(&tau;) into R<sub>Y</sub>(&tau;) = &pi;f<sub>0</sub> e<sup>&minus;2&pi;f<sub>0</sub>|&tau;|</sup> with finite power P<sub>Y</sub> = &pi;f<sub>0</sub> = ${(Math.PI*p1).toFixed(2)} W (B<sub>eq</sub> = &frac12;&pi;f<sub>0</sub>)!`
+      : `<strong>RC Smoothing:</strong> 1st-order filter attenuates high frequencies as 1/f&sup2;, producing smooth exponential correlation tails.`,
+    bpf: inputType === 'white'
+      ? `<strong>Bandpass Ringing:</strong> Passing white noise around &plusmn;${p2.toFixed(1)} Hz turns &delta;(&tau;) into R<sub>Y</sub>(&tau;) = 4B sinc(2B&tau;)cos(2&pi;f<sub>c</sub>&tau;) — narrowband noise with finite power P<sub>Y</sub> = ${(p1 < p2 ? 4*p1 : 2*(p1+p2)).toFixed(2)} W!`
+      : `<strong>Bandpass Ringing:</strong> Passing only frequencies around &plusmn;${p2.toFixed(1)} Hz makes R<sub>Y</sub>(&tau;) oscillate at cos(2&pi;f<sub>c</sub>&tau;) — narrowband noise!`
+  };
+  document.getElementById('formula_box').innerHTML = notes[filterType];
+
+  // Subtitles
+  document.getElementById('acf_sub').textContent = inputType === 'white'
+    ? 'Exact Inverse FT (arrows = Dirac impulses)'
+    : 'Exact Inverse FT of PSD';
+  document.getElementById('time_sub').textContent = inputType === 'white'
+    ? 'Band-limited view (|f| ≤ 6 Hz) of X(t) → Y(t)'
+    : 'Grey: Input X(t) | Navy: Output Y(t)';
+
+  // Compute PSD curves for plotting
+  const freqs = [], sxArr = [], h2Arr = [], syArr = [];
+  for (let i = 0; i <= NF; i++) {
+    const f = -FMAX + i * df;
+    const sx = Sx(f), h2 = H2(f), sy = sx * h2;
+    freqs.push(f); sxArr.push(sx); h2Arr.push(h2); syArr.push(sy);
+  }
+
+  // Exact analytical total powers
+  const { px, py, beq } = exactPowers(p1, p2);
+  document.getElementById('ml_px').innerHTML = inputType === 'white'
+    ? 'Input Power P<sub>X</sub> (all f)'
+    : 'Input Power P<sub>X</sub> = R<sub>X</sub>(0)';
+  document.getElementById('m_px').textContent = isFinite(px) ? px.toFixed(2) + ' W' : '∞ (all f)';
+  document.getElementById('m_py').textContent = isFinite(py) ? py.toFixed(2) + ' W' : '∞ (all f)';
+
+  if (!isFinite(px) && !isFinite(py)) {
+    document.getElementById('ml_ratio').innerHTML = 'Average Spectral Gain';
+    document.getElementById('m_ratio').textContent = '50.0% (-3.0 dB)';
+  } else if (!isFinite(px) && isFinite(py)) {
+    document.getElementById('ml_ratio').innerHTML = 'Equiv. Noise BW B<sub>eq</sub> (P<sub>Y</sub>/N<sub>0</sub>)';
+    document.getElementById('m_ratio').textContent = beq.toFixed(2) + ' Hz';
+  } else {
+    document.getElementById('ml_ratio').innerHTML = 'Power Attenuation (P<sub>Y</sub> / P<sub>X</sub>)';
+    const ratio = py / Math.max(1e-9, px);
+    const db = 10 * Math.log10(Math.max(1e-9, ratio));
+    document.getElementById('m_ratio').textContent = (ratio * 100).toFixed(1) + '% (' + db.toFixed(1) + ' dB)';
+  }
+
+  drawPSD(freqs, sxArr, h2Arr, syArr);
+  drawACF(p1, p2);
+  drawTime();
+}
+
+function drawPSD(freqs, sxArr, h2Arr, syArr) {
+  const { ctx, w, h } = setupCanvas('c_psd', 215);
+  const pad = { l: 42, r: 16, t: 18, b: 30 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const ymax = Math.max(1.35, ...sxArr) * 1.15;
+  const xM = f => pad.l + pw * (f + FMAX) / (2 * FMAX);
+  const yM = v => pad.t + ph * (1 - v / ymax);
+
+  // Grid
+  ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1;
+  for (let f = -6; f <= 6; f += 2) {
+    const x = xM(f);
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
+    ctx.fillStyle = '#64748B'; ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'center';
+    ctx.fillText(f + ' Hz', x, h - 10);
+  }
+  ctx.beginPath(); ctx.moveTo(pad.l, yM(0)); ctx.lineTo(w - pad.r, yM(0)); ctx.stroke();
+  ctx.strokeStyle = '#94A3B8';
+  ctx.beginPath(); ctx.moveTo(xM(0), pad.t); ctx.lineTo(xM(0), h - pad.b); ctx.stroke();
+
+  // Sx (grey; dotted outer tails for white noise to show it spans all f)
+  if (inputType === 'white') {
+    ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 2.0;
+    ctx.beginPath(); ctx.moveTo(xM(-5.0), yM(1.0)); ctx.lineTo(xM(5.0), yM(1.0)); ctx.stroke();
+    ctx.save();
+    ctx.setLineDash([2, 4]); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(xM(-FMAX), yM(1.0)); ctx.lineTo(xM(-5.0), yM(1.0)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(xM(5.0), yM(1.0)); ctx.lineTo(xM(FMAX), yM(1.0)); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#64748B'; ctx.font = '600 10px sans-serif';
+    ctx.textAlign = 'left'; ctx.fillText('← ∞', xM(-FMAX) + 4, yM(1.0) - 6);
+    ctx.textAlign = 'right'; ctx.fillText('∞ →', xM(FMAX) - 4, yM(1.0) - 6);
+  } else {
+    ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    freqs.forEach((f, i) => i === 0 ? ctx.moveTo(xM(f), yM(sxArr[i])) : ctx.lineTo(xM(f), yM(sxArr[i])));
+    ctx.stroke();
+  }
+
+  // Sy filled (cyan)
+  ctx.fillStyle = 'rgba(0, 145, 212, 0.24)';
+  ctx.beginPath();
+  ctx.moveTo(xM(freqs[0]), yM(0));
+  freqs.forEach((f, i) => ctx.lineTo(xM(f), yM(syArr[i])));
+  ctx.lineTo(xM(freqs[freqs.length - 1]), yM(0));
+  ctx.closePath(); ctx.fill();
+
+  ctx.strokeStyle = '#003E74'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  freqs.forEach((f, i) => i === 0 ? ctx.moveTo(xM(f), yM(syArr[i])) : ctx.lineTo(xM(f), yM(syArr[i])));
+  ctx.stroke();
+
+  // |H(f)|^2 (amber dashed)
+  ctx.save();
+  ctx.strokeStyle = '#D97706'; ctx.lineWidth = 1.9; ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  freqs.forEach((f, i) => i === 0 ? ctx.moveTo(xM(f), yM(h2Arr[i])) : ctx.lineTo(xM(f), yM(h2Arr[i])));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawImpulse(ctx, x, yBase, yTip, color, width, dashed) {
+  ctx.save();
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width;
+  if (dashed) ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(x, yBase); ctx.lineTo(x, yTip + 7); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(x, yTip);
+  ctx.lineTo(x - 4.5, yTip + 9);
+  ctx.lineTo(x + 4.5, yTip + 9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawACF(p1, p2) {
+  const { ctx, w, h } = setupCanvas('c_acf', 195);
+  const pad = { l: 38, r: 14, t: 22, b: 28 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const tauMax = 1.6, NT = 260;
+  const xM = t => pad.l + pw * (t + tauMax) / (2 * tauMax);
+
+  const isWhite = (inputType === 'white');
+  const isWhiteComb = isWhite && (filterType === 'comb');
+
+  let rPeak, rMin, rx = [], ry = [];
+  if (isWhiteComb) {
+    // Pure impulse trains: R_X = 1.0 δ(τ), R_Y = 0.5 δ(τ) + 0.25 δ(τ+T) + 0.25 δ(τ-T)
+    rPeak = 1.25;
+    rMin = -0.18;
+  } else {
+    let maxVal = 0.8, minVal = 0;
+    for (let k = 0; k <= NT; k++) {
+      const tau = -tauMax + (2 * tauMax * k) / NT;
+      const vx = isWhite ? 0 : exactRxCont(tau);
+      const vy = exactRyCont(tau, p1, p2);
+      rx.push(vx); ry.push(vy);
+      if (vx > maxVal) maxVal = vx;
+      if (vy > maxVal) maxVal = vy;
+      if (vx < minVal) minVal = vx;
+      if (vy < minVal) minVal = vy;
+    }
+    rPeak = isWhite ? maxVal * 1.28 : maxVal * 1.15;
+    rMin = Math.min(-rPeak * 0.28, minVal * 1.22);
+  }
+  const yM = v => pad.t + ph * (rPeak - v) / (rPeak - rMin);
+
+  // Axes
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, yM(0)); ctx.lineTo(w - pad.r, yM(0)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(xM(0), pad.t); ctx.lineTo(xM(0), h - pad.b); ctx.stroke();
+
+  if (isWhiteComb) {
+    // Input Dirac impulse R_X(τ) = 1.0 δ(τ) (grey)
+    drawImpulse(ctx, xM(0), yM(0), yM(1.0), '#94A3B8', 2.2, true);
+    ctx.fillStyle = '#64748B'; ctx.font = '600 10px ui-monospace, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('1.0 δ(τ)', xM(0) - 8, yM(1.0) + 10);
+
+    // Output Dirac impulses R_Y(τ) = 0.5 δ(τ) + 0.25 δ(τ ± T) (navy)
+    drawImpulse(ctx, xM(0), yM(0), yM(0.5), '#003E74', 2.8, false);
+    ctx.fillStyle = '#003E74'; ctx.textAlign = 'left';
+    ctx.fillText('½ δ(τ)', xM(0) + 8, yM(0.5) + 8);
+
+    drawImpulse(ctx, xM(-p1), yM(0), yM(0.25), '#003E74', 2.6, false);
+    drawImpulse(ctx, xM(p1), yM(0), yM(0.25), '#003E74', 2.6, false);
+    if (p1 < 0.45) {
+      ctx.textAlign = 'right';
+      ctx.fillText('¼ δ(τ+T)', xM(-p1) - 6, yM(0.25) + 4);
+      ctx.textAlign = 'left';
+      ctx.fillText('¼ δ(τ−T)', xM(p1) + 6, yM(0.25) + 4);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillText('¼ δ(τ+T)', xM(-p1), yM(0.25) - 6);
+      ctx.fillText('¼ δ(τ−T)', xM(p1), yM(0.25) - 6);
+    }
+  } else {
+    if (isWhite) {
+      // Input white noise impulse R_X(τ) = δ(τ) (grey arrow rising cleanly above R_Y)
+      const tipY = yM(rPeak * 0.94);
+      drawImpulse(ctx, xM(0), yM(0), tipY, '#94A3B8', 2.0, true);
+      ctx.fillStyle = '#64748B'; ctx.font = '600 10px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('δ(τ) [input]', xM(0) + 8, tipY + 10);
+    } else {
+      // Continuous Rx (grey)
+      ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let k = 0; k <= NT; k++) {
+        const tau = -tauMax + (2 * tauMax * k) / NT;
+        k === 0 ? ctx.moveTo(xM(tau), yM(rx[k])) : ctx.lineTo(xM(tau), yM(rx[k]));
+      }
+      ctx.stroke();
+    }
+
+    // Continuous Ry (navy)
+    ctx.strokeStyle = '#003E74'; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let k = 0; k <= NT; k++) {
+      const tau = -tauMax + (2 * tauMax * k) / NT;
+      k === 0 ? ctx.moveTo(xM(tau), yM(ry[k])) : ctx.lineTo(xM(tau), yM(ry[k]));
+    }
+    ctx.stroke();
+  }
+
+  // Y-axis peak tick for continuous cases (or weight ticks for white+comb)
+  ctx.fillStyle = '#64748B'; ctx.font = '9.5px ui-monospace, monospace'; ctx.textAlign = 'right';
+  if (isWhiteComb) {
+    [0.25, 0.5, 1.0].forEach(v => ctx.fillText(v.toFixed(2), pad.l - 5, yM(v) + 3));
+  } else {
+    const ry0 = ry[NT / 2];
+    ctx.fillText('0', pad.l - 5, yM(0) + 3);
+    if (ry0 > 0.05) ctx.fillText(ry0.toFixed(1), pad.l - 5, yM(ry0) + 3);
+  }
+
+  ctx.fillStyle = '#64748B'; ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'center';
+  [-1.5, -1, -0.5, 0, 0.5, 1, 1.5].forEach(tv => ctx.fillText(tv + 's', xM(tv), h - 10));
+  ctx.textAlign = 'right'; ctx.font = '600 10px sans-serif';
+  const legY = isWhiteComb ? '↑ R_Y(τ)' : '— R_Y(τ)';
+  const legX = isWhite ? '↑ R_X(τ) = δ(τ)' : '— R_X(τ)';
+  ctx.fillStyle = '#003E74'; ctx.fillText(legY, w - pad.r, 13);
+  const wY = ctx.measureText(legY).width;
+  ctx.fillStyle = '#64748B'; ctx.fillText(legX, w - pad.r - wY - 12, 13);
+}
+
+function drawTime() {
+  const { ctx, w, h } = setupCanvas('c_time', 195);
+  const pad = { l: 32, r: 12, t: 16, b: 26 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const NT = 200, TWIN = 3.0;
+
+  // Spectral synthesis of realization X(t) and exact filtered Y(t)
+  const xs = new Float64Array(NT), ys = new Float64Array(NT);
+  const dfMode = FMAX / N_MODES;
+  for (let k = 1; k < N_MODES; k++) {
+    const f = k * dfMode;
+    const sx = Sx(f);
+    if (sx <= 0) continue;
+    const h2 = H2(f);
+    const ampX = randAmps[k] * Math.sqrt(2 * sx * dfMode);
+    const ampY = ampX * Math.sqrt(h2);
+    const phi0 = randPhases[k];
+    const phiH = Hphase(f);
+    for (let i = 0; i < NT; i++) {
+      const t = (i / (NT - 1)) * TWIN + phaseShift;
+      const ang = 2 * Math.PI * f * t + phi0;
+      xs[i] += ampX * Math.cos(ang);
+      if (ampY > 0) ys[i] += ampY * Math.cos(ang + phiH);
+    }
+  }
+  const lim = 7.5;
+  const xM = i => pad.l + pw * i / (NT - 1);
+  const yM = v => pad.t + ph * (lim - Math.max(-lim, Math.min(lim, v))) / (2 * lim);
+
+  ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, yM(0)); ctx.lineTo(w - pad.r, yM(0)); ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)'; ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let i = 0; i < NT; i++) i === 0 ? ctx.moveTo(xM(i), yM(xs[i])) : ctx.lineTo(xM(i), yM(xs[i]));
+  ctx.stroke();
+
+  ctx.strokeStyle = '#003E74'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i < NT; i++) i === 0 ? ctx.moveTo(xM(i), yM(ys[i])) : ctx.lineTo(xM(i), yM(ys[i]));
+  ctx.stroke();
+
+  ctx.fillStyle = '#64748B'; ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'center';
+  ctx.fillText('Time t (scrolling realization) →', pad.l + pw / 2, h - 8);
+}
+
+['p1', 'p2'].forEach(id => document.getElementById(id).addEventListener('input', updateStatic));
+window.addEventListener('resize', updateStatic);
+
+function loop() {
+  if (animating) {
+    phaseShift += 0.012;
+    drawTime();
+  }
+  requestAnimationFrame(loop);
+}
+
+updateStatic();
+loop();
+</script>
+</body>
+</html>

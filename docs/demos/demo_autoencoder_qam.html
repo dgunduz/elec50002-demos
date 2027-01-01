@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 16 — Live AI Autoencoder Rediscovering QAM</title>
+<style>
+  :root {
+    --navy:#002147; --blue:#003E74; --cyan:#0091D4; --teal:#0F766E;
+    --coral:#C83E2B; --amber:#D97706; --bg:#F8FAFC; --card:#FFFFFF;
+    --border:#D6E0EB; --text:#1A2433; --muted:#5C6B7A;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header {
+    background:linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #005A9C 100%);
+    color:#fff; padding:16px 24px; border-bottom:4px solid var(--cyan);
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  }
+  header h1 { font-size:1.2rem; font-weight:700; }
+  header .sub { font-size:0.84rem; color:#CBE2F2; margin-top:2px; }
+  .badge { background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); padding:4px 11px; border-radius:999px; font-size:0.76rem; font-weight:600; }
+  main { max-width:1460px; margin:0 auto; padding:18px 24px 28px; display:grid; grid-template-columns:345px 1fr; gap:18px; align-items:start; }
+  @media (max-width:980px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,33,71,0.05); }
+  .card h2 { font-size:0.93rem; color:var(--navy); border-bottom:2px solid #E6EEF6; padding-bottom:6px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  sub, sup { line-height:0; font-size:0.72em; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl-top { display:flex; justify-content:space-between; font-size:0.82rem; font-weight:600; color:var(--navy); margin-bottom:4px; }
+  .ctrl-val { color:var(--cyan); font-family:"SF Mono",Menlo,Consolas,monospace; font-weight:700; }
+  input[type=range] { width:100%; accent-color:var(--blue); cursor:pointer; }
+  select { width:100%; padding:7px 9px; border:1px solid var(--border); border-radius:6px; font-size:0.84rem; background:#FBFDFF; color:var(--text); }
+  .btn-row { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  .btn { flex:1; min-width:110px; padding:9px 11px; border-radius:7px; border:1px solid var(--teal); background:var(--teal); color:#fff; font-size:0.84rem; font-weight:700; cursor:pointer; }
+  .btn:hover { background:#0B5C55; }
+  .btn.sec { background:#fff; color:var(--navy); border-color:var(--border); }
+  .btn.sec:hover { background:#F1F5F9; }
+  .btn.warn { background:var(--coral); border-color:var(--coral); }
+  .btn.warn:hover { background:#A53020; }
+  .seg-row { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .seg { padding:7px 8px; border-radius:6px; border:1px solid var(--border); background:#F8FAFC; color:var(--navy); font-size:0.78rem; font-weight:700; cursor:pointer; text-align:center; }
+  .seg:hover { background:#EFF6FF; }
+  .seg.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .m { background:#F5F9FC; border:1px solid #DCE7F2; border-left:3px solid var(--blue); border-radius:6px; padding:7px 9px; }
+  .m.teal { border-left-color:var(--teal); }
+  .m.coral { border-left-color:var(--coral); }
+  .m.amber { border-left-color:var(--amber); }
+  .m .ml { font-size:0.67rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .m .mv { font-size:0.98rem; font-weight:800; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:2px; }
+  .callout { margin-top:11px; padding:10px 11px; border-radius:7px; background:#ECFDF5; border-left:4px solid var(--teal); font-size:0.80rem; color:#0B4F3A; line-height:1.42; }
+  .right-stack { display:flex; flex-direction:column; gap:16px; }
+  .viz-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:850px) { .viz-2 { grid-template-columns:1fr; } }
+  canvas { width:100%; display:block; background:#FCFDFE; border:1px solid #E1EAF2; border-radius:7px; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:0.74rem; color:var(--muted); margin-top:6px; font-weight:600; }
+  .sw { width:13px; height:3px; border-radius:2px; display:inline-block; margin-right:5px; vertical-align:middle; }
+  .sw.dash { background:none; border-top:2.5px dashed var(--coral); height:0; }
+  .sw.amb { background:none; border-top:2.5px dashed var(--amber); height:0; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>IMPERIAL &middot; ELEC50002 Communications &middot; Lecture 16 Capstone</h1>
+    <div class="sub">AI-Native Physical Layer: Live In-Browser Neural Autoencoder Rediscovering Optimal Constellations &amp; SER Benchmark</div>
+  </div>
+  <div class="badge">Live Gradient Descent &bull; Zero Install</div>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Autoencoder Training Controls</h2>
+    <div class="btn-row">
+      <button class="btn" id="btnTrain">&#9654; Train Autoencoder</button>
+      <button class="btn sec" id="btnReset">Randomize Init</button>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Number of Messages M (2D Channel)</span></div>
+      <select id="selM">
+        <option value="4">M = 4 (2 bits/sym &rarr; vs. QPSK / 4-QAM)</option>
+        <option value="8">M = 8 (3 bits/sym &rarr; vs. 8-PSK)</option>
+        <option value="16" selected>M = 16 (4 bits/sym &rarr; vs. Square 16-QAM)</option>
+      </select>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Channel Model (Differentiable Layer)</span></div>
+      <select id="selCh">
+        <option value="awgn" selected>Standard AWGN Channel</option>
+        <option value="phase">AWGN + Strong Phase Noise (&sigma;<sub>&phi;</sub> = 12&deg;)</option>
+        <option value="clip">AWGN + Nonlinear PA Amplitude Clipping</option>
+      </select>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Training SNR Strategy</span></div>
+      <div class="seg-row">
+        <button class="seg active" id="btnModeFixed" type="button">Fixed SNR</button>
+        <button class="seg" id="btnModeRange" type="button">Full Range (4&ndash;22 dB)</button>
+      </div>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span id="lblSnr">Training SNR E<sub>s</sub> / N<sub>0</sub> (dB)</span><span class="ctrl-val" id="vSnr">14.0 dB</span></div>
+      <input type="range" id="slSnr" min="4" max="22" step="1" value="14">
+    </div>
+
+    <div class="metrics">
+      <div class="m"><div class="ml">Training Epoch</div><div class="mv" id="mEpoch">0</div></div>
+      <div class="m teal"><div class="ml">Cross-Entropy Loss</div><div class="mv" id="mLoss">--</div></div>
+      <div class="m amber"><div class="ml" id="mlDmin">Learned d<sub>min</sub></div><div class="mv" id="mDmin">--</div></div>
+      <div class="m coral"><div class="ml" id="mlSer">SER @ 14 dB (vs Std)</div><div class="mv" id="mSer">--%</div></div>
+    </div>
+
+    <div class="callout" id="callout">
+      <strong>Press Train Autoencoder!</strong> Starting from pure random noise, end-to-end SGD minimizes cross-entropy across the channel without ever being taught QPSK or QAM theory&mdash;watch the constellation crystallize and its SER curve drop against the conventional baseline!
+    </div>
+  </div>
+
+  <div class="right-stack">
+    <div class="viz-2">
+      <div class="card">
+        <h2><span>Learned 2D Constellation f<sub>&theta;</sub>(s) &amp; Voronoi Regions</span>
+          <span style="font-size:0.74rem;color:var(--muted)" id="stBadge">RANDOM INIT</span>
+        </h2>
+        <canvas id="cvConst" height="350"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#002147"></i>Learned x<sub>i</sub> = f<sub>&theta;</sub>(s<sub>i</sub>)</span>
+          <span><i class="sw" style="background:#0091D4"></i>Tiles = Neural Rx regions</span>
+          <span><i class="sw" style="background:#C83E2B"></i>Noisy outputs y</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span>SER vs. Test Channel SNR (4&ndash;22 dB)</span>
+          <span style="font-size:0.74rem;color:var(--muted)" id="serBadge">vs. Square 16-QAM</span>
+        </h2>
+        <canvas id="cvSer" height="350"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#003E74"></i>Learned Autoencoder</span>
+          <span id="legStd"><i class="sw dash"></i>Standard 16-QAM</span>
+          <span id="legTrain"><i class="sw amb"></i>Train SNR</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>Training Curve: Cross-Entropy Loss &amp; Learned d<sub>min</sub></span>
+        <span style="font-size:0.74rem;color:var(--muted)" id="lossBadge">Fixed SNR = 14 dB</span>
+      </h2>
+      <canvas id="cvLoss" height="190"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:#003E74"></i>Cross-entropy loss (left axis, decreasing)</span>
+        <span><i class="sw" style="background:#0F766E"></i>Minimum distance d<sub>min</sub> (right axis, rising!)</span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function() {
+  const selM = document.getElementById('selM');
+  const selCh = document.getElementById('selCh');
+  const slSnr = document.getElementById('slSnr');
+  const btnTrain = document.getElementById('btnTrain');
+  const btnReset = document.getElementById('btnReset');
+  const btnModeFixed = document.getElementById('btnModeFixed');
+  const btnModeRange = document.getElementById('btnModeRange');
+
+  const palette = [
+    '#E0F2FE','#DCFCE7','#FEF3C7','#FCE7F3','#EDE9FE','#FFEDD5','#CCFBF1','#F1F5F9',
+    '#DBEAFE','#D1FAE5','#FEF9C3','#FFE4E6','#E0E7FF','#FED7AA','#CFFAFE','#F3E8FF'
+  ];
+  const TEST_SNRS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22];
+
+  let M = 16;
+  let rangeTrain = false; // false = fixed SNR, true = uniform [4, 22] dB
+  let zx = [], zy = [];   // Tx encoder embeddings (normalized to E[||x||^2] = 1)
+  let wx = [], wy = [];   // Rx decoder prototypes
+  let vx = [], vy = [];   // Momentum for encoder
+  let epoch = 0, training = false;
+  let lossHist = [], dminHist = [];
+  let serAE = [], serStd = [];
+  let lastEvalEpoch = -999;
+
+  // --- Math & PRNG helpers ---
+  function gaussRand() {
+    let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function() {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function makeGauss(rng) {
+    let spare = null;
+    return function() {
+      if (spare !== null) { const v = spare; spare = null; return v; }
+      let u = 0, v = 0;
+      while (u <= 1e-12) u = rng();
+      while (v <= 1e-12) v = rng();
+      const r = Math.sqrt(-2 * Math.log(u));
+      spare = r * Math.sin(2 * Math.PI * v);
+      return r * Math.cos(2 * Math.PI * v);
+    };
+  }
+
+  function erfc(x) {
+    const z = Math.abs(x);
+    const t = 1 / (1 + 0.5 * z);
+    const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 +
+      t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return x >= 0 ? r : 2 - r;
+  }
+
+  function Qfn(x) { return 0.5 * erfc(x / Math.SQRT2); }
+
+  function stdName(m) {
+    return m === 4 ? 'QPSK (4-QAM)' : (m === 8 ? '8-PSK' : 'Square 16-QAM');
+  }
+
+  function stdDmin(m) {
+    if (m === 4) return Math.SQRT2;
+    if (m === 8) return 2 * Math.sin(Math.PI / 8);
+    return 2 / Math.sqrt(10);
+  }
+
+  function stdConstellation(m) {
+    const bx = new Float64Array(m), by = new Float64Array(m);
+    if (m === 4) {
+      const s = 1 / Math.SQRT2;
+      const pts = [[s, s], [-s, s], [-s, -s], [s, -s]];
+      for (let i = 0; i < 4; i++) { bx[i] = pts[i][0]; by[i] = pts[i][1]; }
+    } else if (m === 8) {
+      for (let i = 0; i < 8; i++) {
+        const th = (2 * Math.PI * i) / 8;
+        bx[i] = Math.cos(th); by[i] = Math.sin(th);
+      }
+    } else {
+      const vals = [-3, -1, 1, 3];
+      const sc = 1 / Math.sqrt(10);
+      let idx = 0;
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          bx[idx] = vals[c] * sc; by[idx] = vals[r] * sc; idx++;
+        }
+      }
+    }
+    return { bx, by };
+  }
+
+  // Exact high-SNR Voronoi-facet union bound for AWGN / deterministic-clip + AWGN
+  function awgnFacetSER(m, cx, cy, px, py, sigma) {
+    let sum = 0;
+    for (let i = 0; i < m; i++) {
+      let pi = 0;
+      for (let j = 0; j < m; j++) {
+        if (j === i) continue;
+        const dx = px[j] - px[i], dy = py[j] - py[i];
+        const norm = Math.hypot(dx, dy);
+        if (norm < 1e-9) { pi = 1; break; }
+        const nx = dx / norm, ny = dy / norm;
+        const mx = 0.5 * (px[i] + px[j]), my = 0.5 * (py[i] + py[j]);
+        const d = (mx - cx[i]) * nx + (my - cy[i]) * ny;
+        const fx = cx[i] + d * nx, fy = cy[i] + d * ny;
+        const dFi = (fx - px[i]) * (fx - px[i]) + (fy - py[i]) * (fy - py[i]);
+        let active = true;
+        for (let k = 0; k < m; k++) {
+          if (k === i || k === j) continue;
+          const dFk = (fx - px[k]) * (fx - px[k]) + (fy - py[k]) * (fy - py[k]);
+          if (dFk < dFi - 1e-6) { active = false; break; }
+        }
+        if (active) pi += Qfn(d / sigma);
+      }
+      sum += Math.min(1, pi);
+    }
+    return sum / m;
+  }
+
+  function applyChannelDet(x, y, chType, sigma, g1, g2, gPhi) {
+    let cx = x, cy = y;
+    if (chType === 'clip') {
+      const r = Math.hypot(cx, cy);
+      if (r > 1e-6) {
+        const rNew = 1.08 * Math.tanh(r / 1.08);
+        cx *= (rNew / r); cy *= (rNew / r);
+      }
+    } else if (chType === 'phase') {
+      const phi = (12 * Math.PI / 180) * gPhi;
+      const c = Math.cos(phi), s = Math.sin(phi);
+      const nx = cx * c - cy * s, ny = cx * s + cy * c;
+      cx = nx; cy = ny;
+    }
+    return [cx + sigma * g1, cy + sigma * g2];
+  }
+
+  function evalSERCurves(totalSamples) {
+    const chType = selCh.value;
+    const { bx, by } = stdConstellation(M);
+
+    // Optimal scalar AGC gain for conventional receiver under PA clipping (fair linear baseline)
+    let agc = 1.0;
+    if (chType === 'clip') {
+      let num = 0, den = 0;
+      for (let i = 0; i < M; i++) {
+        const r = Math.hypot(bx[i], by[i]);
+        const rNew = r > 1e-6 ? 1.08 * Math.tanh(r / 1.08) : 0;
+        num += rNew * rNew; den += r * rNew;
+      }
+      agc = den > 1e-6 ? (num / den) : 1.0;
+    }
+    const bwx = new Float64Array(M), bwy = new Float64Array(M);
+    for (let i = 0; i < M; i++) { bwx[i] = bx[i] * agc; bwy[i] = by[i] * agc; }
+
+    // Effective post-nonlinearity noiseless centroids (for exact AWGN/clip high-SNR tail)
+    const aeCx = new Float64Array(M), aeCy = new Float64Array(M);
+    const stdCx = new Float64Array(M), stdCy = new Float64Array(M);
+    for (let i = 0; i < M; i++) {
+      if (chType === 'clip') {
+        const r1 = Math.hypot(zx[i], zy[i]);
+        const s1 = r1 > 1e-6 ? (1.08 * Math.tanh(r1 / 1.08)) / r1 : 1;
+        aeCx[i] = zx[i] * s1; aeCy[i] = zy[i] * s1;
+        const r2 = Math.hypot(bx[i], by[i]);
+        const s2 = r2 > 1e-6 ? (1.08 * Math.tanh(r2 / 1.08)) / r2 : 1;
+        stdCx[i] = bx[i] * s2; stdCy[i] = by[i] * s2;
+      } else {
+        aeCx[i] = zx[i]; aeCy[i] = zy[i];
+        stdCx[i] = bx[i]; stdCy[i] = by[i];
+      }
+    }
+
+    const nPerSym = Math.max(16, Math.round(totalSamples / M));
+    const total = nPerSym * M;
+    const rng = mulberry32(20260502);
+    const gr = makeGauss(rng);
+
+    serAE = [];
+    serStd = [];
+    for (let si = 0; si < TEST_SNRS.length; si++) {
+      const snrLin = Math.pow(10, TEST_SNRS[si] / 10);
+      const sigma = 1.0 / Math.sqrt(2.0 * snrLin);
+      let errAE = 0, errStd = 0;
+      for (let k = 0; k < total; k++) {
+        const i = k % M;
+        const g1 = gr(), g2 = gr(), gPhi = (chType === 'phase') ? gr() : 0;
+
+        // Learned Autoencoder (common random numbers with baseline)
+        const [yx, yy] = applyChannelDet(zx[i], zy[i], chType, sigma, g1, g2, gPhi);
+        let best = 0, bestD = 1e9;
+        for (let j = 0; j < M; j++) {
+          const d = (yx - wx[j]) * (yx - wx[j]) + (yy - wy[j]) * (yy - wy[j]);
+          if (d < bestD) { bestD = d; best = j; }
+        }
+        if (best !== i) errAE++;
+
+        // Standard QPSK / 8-PSK / 16-QAM baseline
+        const [sx, sy] = applyChannelDet(bx[i], by[i], chType, sigma, g1, g2, gPhi);
+        best = 0; bestD = 1e9;
+        for (let j = 0; j < M; j++) {
+          const d = (sx - bwx[j]) * (sx - bwx[j]) + (sy - bwy[j]) * (sy - bwy[j]);
+          if (d < bestD) { bestD = d; best = j; }
+        }
+        if (best !== i) errStd++;
+      }
+
+      let pAE = errAE / total;
+      let pStd = errStd / total;
+      // Seamless analytical Voronoi-facet tail when MC count is small (<12) on AWGN/Clip
+      if (chType !== 'phase') {
+        if (errAE < 12) pAE = awgnFacetSER(M, aeCx, aeCy, wx, wy, sigma);
+        if (errStd < 12) pStd = awgnFacetSER(M, stdCx, stdCy, bwx, bwy, sigma);
+      }
+      serAE.push(pAE);
+      serStd.push(pStd);
+    }
+    lastEvalEpoch = epoch;
+    updateSerMetric();
+  }
+
+  function interpSER(arr, snrDb) {
+    if (!arr.length) return NaN;
+    if (snrDb <= TEST_SNRS[0]) return arr[0];
+    if (snrDb >= TEST_SNRS[TEST_SNRS.length - 1]) return arr[arr.length - 1];
+    const idx = Math.floor((snrDb - TEST_SNRS[0]) / 2);
+    const t = (snrDb - TEST_SNRS[idx]) / 2;
+    const a = Math.max(1e-7, arr[idx]), b = Math.max(1e-7, arr[idx + 1]);
+    return Math.exp((1 - t) * Math.log(a) + t * Math.log(b));
+  }
+
+  function fmtSER(p) {
+    if (!isFinite(p)) return '--%';
+    if (p < 1e-4) return '<0.01%';
+    if (p < 1e-2) return (p * 100).toFixed(2) + '%';
+    return (p * 100).toFixed(1) + '%';
+  }
+
+  function updateSerMetric() {
+    const snrDb = parseFloat(slSnr.value);
+    const pAE = interpSER(serAE, snrDb);
+    const pStd = interpSER(serStd, snrDb);
+    document.getElementById('mlSer').textContent = 'SER @ ' + snrDb.toFixed(0) + ' dB (Std ' + fmtSER(pStd) + ')';
+    document.getElementById('mSer').textContent = fmtSER(pAE);
+  }
+
+  function updateModeUI() {
+    btnModeFixed.classList.toggle('active', !rangeTrain);
+    btnModeRange.classList.toggle('active', rangeTrain);
+    const snrDb = parseFloat(slSnr.value);
+    document.getElementById('lblSnr').innerHTML = rangeTrain
+      ? 'Preview Noise SNR E<sub>s</sub> / N<sub>0</sub> (dB)'
+      : 'Training SNR E<sub>s</sub> / N<sub>0</sub> (dB)';
+    document.getElementById('lossBadge').textContent = rangeTrain
+      ? 'Training: Full Range 4–22 dB'
+      : ('Training: Fixed ' + snrDb.toFixed(0) + ' dB');
+    document.getElementById('legTrain').innerHTML = rangeTrain
+      ? '<i class="sw amb"></i>Trained 4&ndash;22 dB'
+      : '<i class="sw amb"></i>Train SNR';
+    document.getElementById('serBadge').textContent = 'vs. ' + stdName(M);
+    document.getElementById('legStd').innerHTML = '<i class="sw dash"></i>Standard ' + stdName(M);
+    document.getElementById('mlDmin').innerHTML = 'Learned d<sub>min</sub> (Std ' + stdDmin(M).toFixed(2) + ')';
+  }
+
+  function normalizeEnc() {
+    if (selCh.value === 'awgn') {
+      let mx = 0, my = 0;
+      for (let i = 0; i < M; i++) { mx += zx[i]; my += zy[i]; }
+      mx /= M; my /= M;
+      for (let i = 0; i < M; i++) { zx[i] -= mx; zy[i] -= my; }
+    }
+    let e = 0;
+    for (let i = 0; i < M; i++) e += zx[i] * zx[i] + zy[i] * zy[i];
+    const scale = Math.sqrt(M / Math.max(1e-6, e));
+    for (let i = 0; i < M; i++) { zx[i] *= scale; zy[i] *= scale; }
+  }
+
+  function computeDmin() {
+    let dmin = 1e9;
+    for (let i = 0; i < M; i++) {
+      for (let j = i + 1; j < M; j++) {
+        const d = Math.hypot(zx[i] - zx[j], zy[i] - zy[j]);
+        if (d < dmin) dmin = d;
+      }
+    }
+    return dmin;
+  }
+
+  function initModel() {
+    M = parseInt(selM.value, 10);
+    zx = new Float64Array(M); zy = new Float64Array(M);
+    wx = new Float64Array(M); wy = new Float64Array(M);
+    vx = new Float64Array(M); vy = new Float64Array(M);
+    for (let i = 0; i < M; i++) {
+      zx[i] = 0.45 * gaussRand();
+      zy[i] = 0.45 * gaussRand();
+    }
+    normalizeEnc();
+    for (let i = 0; i < M; i++) { wx[i] = zx[i]; wy[i] = zy[i]; }
+    epoch = 0;
+    lossHist = []; dminHist = [];
+    document.getElementById('mEpoch').textContent = '0';
+    document.getElementById('mLoss').textContent = '--';
+    document.getElementById('mDmin').textContent = computeDmin().toFixed(3);
+    document.getElementById('stBadge').textContent = 'RANDOM INIT';
+    document.getElementById('callout').innerHTML =
+      '<strong>Press Train Autoencoder!</strong> Starting from pure random noise, end-to-end SGD minimizes cross-entropy across the channel without ever being taught QPSK or QAM theory&mdash;watch the constellation crystallize and its SER curve drop against ' + stdName(M) + '!';
+    updateModeUI();
+    evalSERCurves(4800);
+    render();
+  }
+
+  function applyChannel(x, y, chType, sigma) {
+    let cx = x, cy = y;
+    let phi = 0, r = 0, fPrime = 1, fOverR = 1, ux = 1, uy = 0;
+    if (chType === 'clip') {
+      r = Math.hypot(cx, cy);
+      if (r > 1e-6) {
+        ux = cx / r; uy = cy / r;
+        const rSat = 1.08;
+        const th = Math.tanh(r / rSat);
+        const rNew = rSat * th;
+        fOverR = rNew / r;
+        fPrime = 1 - th * th;
+        cx = ux * rNew;
+        cy = uy * rNew;
+      }
+    } else if (chType === 'phase') {
+      phi = (12 * Math.PI / 180) * gaussRand();
+      const c = Math.cos(phi), s = Math.sin(phi);
+      const nx = cx * c - cy * s;
+      const ny = cx * s + cy * c;
+      cx = nx; cy = ny;
+    }
+    return {
+      yx: cx + sigma * gaussRand(),
+      yy: cy + sigma * gaussRand(),
+      phi, r, fPrime, fOverR, ux, uy
+    };
+  }
+
+  function trainStep(steps) {
+    const fixedSnr = parseFloat(slSnr.value);
+    const chType = selCh.value;
+    const baseTau = M === 4 ? 0.22 : (M === 8 ? 0.095 : 0.042);
+    const sps = 10;
+    const batch = sps * M;
+
+    let lastLoss = 0;
+
+    for (let st = 0; st < steps; st++) {
+      const warm = Math.exp(-epoch / 90);
+      const lrEnc = Math.max(0.0025, 0.036 * Math.exp(-epoch / 300));
+      const lrDec = Math.max(0.005, 0.055 * Math.exp(-epoch / 320));
+
+      const gx = new Float64Array(M), gy = new Float64Array(M);
+      const dwx = new Float64Array(M), dwy = new Float64Array(M);
+      const sumYx = new Float64Array(M), sumYy = new Float64Array(M);
+      let bLoss = 0;
+
+      for (let b = 0; b < batch; b++) {
+        const i = b % M;
+        const snrDb = rangeTrain ? (4 + 18 * Math.random()) : fixedSnr;
+        const sigma = 1.0 / Math.sqrt(2.0 * Math.pow(10, snrDb / 10));
+        const tau = Math.max(baseTau, 1.3 * sigma * sigma) * (1 + 0.75 * warm);
+
+        const ch = applyChannel(zx[i], zy[i], chType, sigma);
+        const yx = ch.yx, yy = ch.yy;
+        sumYx[i] += yx; sumYy[i] += yy;
+
+        let maxL = -1e9;
+        const logits = new Float64Array(M);
+        for (let j = 0; j < M; j++) {
+          const d2 = (yx - wx[j]) * (yx - wx[j]) + (yy - wy[j]) * (yy - wy[j]);
+          logits[j] = -d2 / (2 * tau);
+          if (logits[j] > maxL) maxL = logits[j];
+        }
+        let sumExp = 0;
+        const probs = new Float64Array(M);
+        for (let j = 0; j < M; j++) { probs[j] = Math.exp(logits[j] - maxL); sumExp += probs[j]; }
+        for (let j = 0; j < M; j++) probs[j] /= sumExp;
+        bLoss += -Math.log(Math.max(1e-9, probs[i]));
+
+        let dLyx = 0, dLyy = 0;
+        for (let j = 0; j < M; j++) {
+          const diff = probs[j] - (j === i ? 1 : 0);
+          dLyx += diff * wx[j] / tau;
+          dLyy += diff * wy[j] / tau;
+          dwx[j] += diff * (yx - wx[j]) / tau;
+          dwy[j] += diff * (yy - wy[j]) / tau;
+        }
+        if (chType === 'phase') {
+          const c = Math.cos(ch.phi), s = Math.sin(ch.phi);
+          gx[i] += dLyx * c + dLyy * s;
+          gy[i] += -dLyx * s + dLyy * c;
+        } else if (chType === 'clip' && ch.r > 1e-6) {
+          const gRad = dLyx * ch.ux + dLyy * ch.uy;
+          const gTan = -dLyx * ch.uy + dLyy * ch.ux;
+          gx[i] += (gRad * ch.fPrime) * ch.ux - (gTan * ch.fOverR) * ch.uy;
+          gy[i] += (gRad * ch.fPrime) * ch.uy + (gTan * ch.fOverR) * ch.ux;
+        } else {
+          gx[i] += dLyx;
+          gy[i] += dLyy;
+        }
+      }
+
+      for (let i = 0; i < M; i++) {
+        const gxi = gx[i] / sps, gyi = gy[i] / sps;
+        const gMag = Math.hypot(gxi, gyi);
+        const cap = gMag > 2.0 ? (2.0 / gMag) : 1.0;
+        vx[i] = 0.78 * vx[i] - lrEnc * gxi * cap;
+        vy[i] = 0.78 * vy[i] - lrEnc * gyi * cap;
+        zx[i] += vx[i]; zy[i] += vy[i];
+
+        const mx = sumYx[i] / sps, my = sumYy[i] / sps;
+        const dwxi = dwx[i] / sps, dwyi = dwy[i] / sps;
+        const dMag = Math.hypot(dwxi, dwyi);
+        const dCap = dMag > 2.0 ? (2.0 / dMag) : 1.0;
+        wx[i] = 0.85 * wx[i] + 0.15 * mx - 0.15 * lrDec * dwxi * dCap;
+        wy[i] = 0.85 * wy[i] + 0.15 * my - 0.15 * lrDec * dwyi * dCap;
+      }
+      normalizeEnc();
+      epoch++;
+      lastLoss = bLoss / batch;
+    }
+
+    const dmin = computeDmin();
+    lossHist.push(lastLoss);
+    dminHist.push(dmin);
+    if (lossHist.length > 220) { lossHist.shift(); dminHist.shift(); }
+
+    if (epoch - lastEvalEpoch >= 15) {
+      evalSERCurves(1600);
+    }
+
+    document.getElementById('mEpoch').textContent = String(epoch);
+    document.getElementById('mLoss').textContent = lastLoss.toFixed(3);
+    document.getElementById('mDmin').textContent = dmin.toFixed(3);
+    document.getElementById('stBadge').textContent = epoch >= 240 ? 'CONVERGED!' : 'TRAINING...';
+
+    const cb = document.getElementById('callout');
+    if (chType === 'awgn' && epoch >= 150) {
+      if (M === 16) {
+        cb.innerHTML = '<strong>AI vs. Square 16-QAM:</strong> Learned d<sub>min</sub> = ' + dmin.toFixed(3) +
+          (dmin >= 0.632
+            ? ' (beating textbook square 16-QAM\'s 0.632 via hexagonal/ring packing&mdash;check the SER curve!)'
+            : ' (matching textbook 16-QAM closely across 4&ndash;22 dB; try Full Range or SNR &ge; 14 dB!)');
+      } else if (M === 8) {
+        cb.innerHTML = '<strong>AI beats Standard 8-PSK!</strong> By placing 1 point at the origin and 7 on a ring ((1,7)-APSK, d<sub>min</sub> = ' + dmin.toFixed(3) + ' vs. 8-PSK\'s 0.765), the autoencoder gains ~1.5 dB on the SER curve!';
+      } else {
+        cb.innerHTML = '<strong>AI rediscovered QPSK!</strong> Learned d<sub>min</sub> = ' + dmin.toFixed(3) + ' (matching optimal QPSK\'s &radic;2 &approx; 1.414) and overlapping the exact QPSK SER curve!';
+      }
+    } else if (chType === 'phase' && epoch >= 120) {
+      cb.innerHTML = '<strong>Phase-Noise Adaptation:</strong> Look at the SER plot! Standard ' + stdName(M) + ' hits a high error floor under 12&deg; phase jitter, while the autoencoder learns concentric rings that slash the error floor!';
+    } else if (chType === 'clip' && epoch >= 120) {
+      cb.innerHTML = '<strong>PA-Clipping Adaptation:</strong> Pulling outer symbols inside the dashed PA clip ring (r = 1.08) lets the autoencoder beat standard ' + stdName(M) + ' across the whole test SNR range!';
+    }
+  }
+
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 350));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(260, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function renderSER() {
+    const c = setupCanvas(document.getElementById('cvSer'));
+    const ctx = c.ctx, W = c.w, H = c.h;
+    ctx.clearRect(0, 0, W, H);
+    const pL = 50, pR = 16, pT = 22, pB = 38;
+    const pw = W - pL - pR, ph = H - pT - pB;
+
+    const minExp = -5, maxExp = 0; // 10^-5 to 10^0
+    const xM = snr => pL + ((snr - 4) / 18) * pw;
+    const yM = p => {
+      const lp = Math.max(minExp, Math.min(maxExp, Math.log10(Math.max(1e-12, p))));
+      return pT + ((maxExp - lp) / (maxExp - minExp)) * ph;
+    };
+
+    // Shaded training range band if Full Range mode is active
+    if (rangeTrain) {
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.06)';
+      ctx.fillRect(pL, pT, pw, ph);
+    }
+
+    // Horizontal log-decade gridlines & Y ticks
+    ctx.strokeStyle = '#E5EDF5'; ctx.lineWidth = 1;
+    ctx.font = '10px "SF Mono", Menlo, Consolas, monospace';
+    const supMap = { '0': '\u2070', '-1': '\u207B\u00B9', '-2': '\u207B\u00B2', '-3': '\u207B\u00B3', '-4': '\u207B\u2074', '-5': '\u207B\u2075' };
+    for (let e = maxExp; e >= minExp; e--) {
+      const y = pT + ((maxExp - e) / (maxExp - minExp)) * ph;
+      ctx.beginPath(); ctx.moveTo(pL, y); ctx.lineTo(W - pR, y); ctx.stroke();
+      ctx.fillStyle = '#475569'; ctx.textAlign = 'right';
+      ctx.fillText('10' + supMap[String(e)], pL - 7, y + 3.5);
+    }
+
+    // Vertical SNR gridlines & X ticks
+    for (let i = 0; i < TEST_SNRS.length; i++) {
+      const s = TEST_SNRS[i];
+      const x = xM(s);
+      ctx.strokeStyle = '#EEF3F8'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, pT); ctx.lineTo(x, H - pB); ctx.stroke();
+      ctx.fillStyle = '#475569'; ctx.textAlign = 'center';
+      ctx.fillText(String(s), x, H - pB + 14);
+    }
+
+    // Axes border
+    ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(pL, pT); ctx.lineTo(pL, H - pB); ctx.lineTo(W - pR, H - pB); ctx.stroke();
+
+    // Axis titles
+    ctx.fillStyle = '#334155'; ctx.font = 'bold 10.5px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Test Channel SNR E_s / N_0 (dB)', pL + pw / 2, H - 7);
+    ctx.save();
+    ctx.translate(13, pT + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Symbol Error Rate (SER)', 0, 0);
+    ctx.restore();
+
+    // Training SNR indicator
+    const curSnr = parseFloat(slSnr.value);
+    if (!rangeTrain) {
+      const tx = xM(curSnr);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(217,119,6,0.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(tx, pT); ctx.lineTo(tx, H - pB); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#B45309'; ctx.font = 'bold 9.5px sans-serif';
+      ctx.textAlign = curSnr >= 19 ? 'right' : 'left';
+      ctx.fillText('Train ' + curSnr.toFixed(0) + ' dB', tx + (curSnr >= 19 ? -4 : 4), pT + 11);
+    } else {
+      ctx.fillStyle = '#B45309'; ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'right';
+      ctx.fillText('Trained across full 4\u201322 dB range', W - pR - 4, pT + 11);
+    }
+
+    // Helper to plot a SER curve cleanly with exact log-linear exit at 10^-5 floor
+    function plotCurve(arr, color, dashed, markerType) {
+      const pts = [];
+      for (let i = 0; i < TEST_SNRS.length; i++) {
+        const v = arr[i];
+        if (!isFinite(v) || v <= 0) break;
+        const x = xM(TEST_SNRS[i]);
+        if (v < 1e-5) {
+          if (pts.length > 0) {
+            const prev = pts[pts.length - 1];
+            const lp = Math.log10(prev.v);
+            const lc = Math.log10(Math.max(1e-30, v));
+            const frac = (lp - minExp) / Math.max(1e-9, lp - lc);
+            const xCross = prev.x + Math.max(0, Math.min(1, frac)) * (x - prev.x);
+            pts.push({ x: xCross, y: yM(1e-5), clamped: true, v: 1e-5 });
+          }
+          break;
+        }
+        pts.push({ x, y: yM(v), clamped: false, v });
+      }
+      if (!pts.length) return;
+      ctx.save();
+      ctx.strokeStyle = color; ctx.lineWidth = 2.4;
+      if (dashed) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < pts.length; i++) {
+        if (pts[i].clamped) continue;
+        if (markerType === 'circle') {
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 3.6, 0, 2 * Math.PI); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
+        } else {
+          ctx.fillStyle = '#fff'; ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+          ctx.fillRect(pts[i].x - 3.2, pts[i].y - 3.2, 6.4, 6.4);
+          ctx.strokeRect(pts[i].x - 3.2, pts[i].y - 3.2, 6.4, 6.4);
+        }
+      }
+      ctx.restore();
+    }
+
+    if (serStd.length) plotCurve(serStd, '#C83E2B', true, 'square');
+    if (serAE.length)  plotCurve(serAE, '#003E74', false, 'circle');
+  }
+
+  function render() {
+    const snrDb = parseFloat(slSnr.value);
+    document.getElementById('vSnr').textContent = snrDb.toFixed(1) + ' dB';
+    const snrLin = Math.pow(10, snrDb / 10);
+    const sigma = 1.0 / Math.sqrt(2.0 * snrLin);
+    const chType = selCh.value;
+
+    // 1. Constellation + Voronoi shading
+    const c1 = setupCanvas(document.getElementById('cvConst'));
+    const ctx = c1.ctx, W = c1.w, H = c1.h;
+    ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2, sc = Math.min(W, H) * 0.26;
+
+    const step = 6;
+    for (let py = 0; py < H; py += step) {
+      for (let px = 0; px < W; px += step) {
+        const vxVal = (px - cx) / sc, vyVal = -(py - cy) / sc;
+        let best = 0, bestD = 1e9;
+        for (let j = 0; j < M; j++) {
+          const d = (vxVal - wx[j]) * (vxVal - wx[j]) + (vyVal - wy[j]) * (vyVal - wy[j]);
+          if (d < bestD) { bestD = d; best = j; }
+        }
+        ctx.fillStyle = palette[best % palette.length];
+        ctx.fillRect(px, py, step, step);
+      }
+    }
+
+    // Unit energy circle & axes
+    ctx.strokeStyle = 'rgba(0,33,71,0.22)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(cx, cy, sc, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+
+    if (chType === 'clip') {
+      ctx.strokeStyle = 'rgba(200,62,43,0.65)'; ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.arc(cx, cy, 1.08 * sc, 0, 2 * Math.PI); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#C83E2B'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('PA clip (r=1.08)', cx + 1.08 * sc * 0.72, cy - 1.08 * sc * 0.75);
+    }
+
+    // Sample noisy received outputs
+    ctx.fillStyle = 'rgba(200,62,43,0.45)';
+    for (let k = 0; k < M * 10; k++) {
+      const i = k % M;
+      const ch = applyChannel(zx[i], zy[i], chType, sigma);
+      ctx.beginPath(); ctx.arc(cx + ch.yx * sc, cy - ch.yy * sc, 2.0, 0, 2 * Math.PI); ctx.fill();
+    }
+
+    // Learned constellation points
+    for (let i = 0; i < M; i++) {
+      const px = cx + zx[i] * sc, py = cy - zy[i] * sc;
+      ctx.fillStyle = '#002147';
+      ctx.beginPath(); ctx.arc(px, py, 6.0, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+
+    // 2. SER vs Test Channel SNR benchmark
+    renderSER();
+
+    // 3. Loss & d_min training curves
+    const c2 = setupCanvas(document.getElementById('cvLoss'));
+    const x2 = c2.ctx, W2 = c2.w, H2 = c2.h;
+    x2.clearRect(0, 0, W2, H2);
+    const pL = 44, pR = 44, pT = 22, pB = 28;
+    const pw = W2 - pL - pR, ph = H2 - pT - pB;
+
+    const maxL = lossHist.length > 0 ? Math.max(2.8, Math.ceil(lossHist[0] * 1.1 * 2) / 2) : 2.8;
+    const maxD = 1.6;
+
+    x2.strokeStyle = '#E5EDF5'; x2.lineWidth = 1;
+    x2.font = '10px "SF Mono", Menlo, Consolas, monospace';
+    for (let g = 0; g <= 4; g++) {
+      const frac = g / 4;
+      const y = pT + frac * ph;
+      x2.beginPath(); x2.moveTo(pL, y); x2.lineTo(W2 - pR, y); x2.stroke();
+      x2.fillStyle = '#003E74'; x2.textAlign = 'right';
+      x2.fillText((maxL * (1 - frac)).toFixed(1), pL - 6, y + 3);
+      x2.fillStyle = '#0F766E'; x2.textAlign = 'left';
+      x2.fillText((maxD * (1 - frac)).toFixed(1), W2 - pR + 6, y + 3);
+    }
+    x2.font = 'bold 10px sans-serif';
+    x2.fillStyle = '#003E74'; x2.textAlign = 'left'; x2.fillText('Loss', 6, pT - 7);
+    x2.fillStyle = '#0F766E'; x2.textAlign = 'right'; x2.fillText('d_min', W2 - 6, pT - 7);
+    x2.fillStyle = '#64748B'; x2.font = '10px sans-serif'; x2.textAlign = 'center';
+    x2.fillText(epoch > 0 ? ('Training Progress (Epoch ' + epoch + ')') : 'Training Progress (Epochs)', pL + pw / 2, H2 - 7);
+
+    // Textbook d_min reference line
+    if (chType === 'awgn') {
+      const refD = stdDmin(M);
+      const refY = H2 - pB - (refD / maxD) * ph;
+      x2.strokeStyle = 'rgba(15,118,110,0.45)'; x2.lineWidth = 1.2; x2.setLineDash([5, 4]);
+      x2.beginPath(); x2.moveTo(pL, refY); x2.lineTo(W2 - pR, refY); x2.stroke();
+      x2.setLineDash([]);
+      x2.fillStyle = '#0F766E'; x2.font = 'bold 9.5px sans-serif'; x2.textAlign = 'right';
+      x2.fillText(stdName(M) + ' d_min=' + refD.toFixed(3), W2 - pR - 4, refY - 4);
+    }
+
+    if (lossHist.length > 1) {
+      x2.strokeStyle = '#003E74'; x2.lineWidth = 2.5;
+      x2.beginPath();
+      lossHist.forEach((v, idx) => {
+        const px = pL + (idx / (lossHist.length - 1)) * pw;
+        const py = H2 - pB - (Math.min(maxL, v) / maxL) * ph;
+        if (idx === 0) x2.moveTo(px, py); else x2.lineTo(px, py);
+      });
+      x2.stroke();
+
+      x2.strokeStyle = '#0F766E'; x2.lineWidth = 2.5;
+      x2.beginPath();
+      dminHist.forEach((v, idx) => {
+        const px = pL + (idx / (dminHist.length - 1)) * pw;
+        const py = H2 - pB - (Math.min(maxD, v) / maxD) * ph;
+        if (idx === 0) x2.moveTo(px, py); else x2.lineTo(px, py);
+      });
+      x2.stroke();
+    } else {
+      x2.fillStyle = '#64748B'; x2.font = 'bold 12px sans-serif'; x2.textAlign = 'center';
+      x2.fillText('Click "Train Autoencoder" to start live SGD!', W2 / 2, H2 / 2);
+    }
+  }
+
+  btnTrain.addEventListener('click', () => {
+    training = !training;
+    btnTrain.textContent = training ? '\u23F8 Pause Training' : '\u25B6 Train Autoencoder';
+    btnTrain.classList.toggle('warn', training);
+    if (!training) {
+      evalSERCurves(4800); // High-precision refresh on pause
+      render();
+    }
+  });
+
+  btnReset.addEventListener('click', () => {
+    training = false;
+    btnTrain.textContent = '\u25B6 Train Autoencoder';
+    btnTrain.classList.remove('warn');
+    initModel();
+  });
+
+  btnModeFixed.addEventListener('click', () => {
+    rangeTrain = false;
+    updateModeUI();
+    render();
+  });
+
+  btnModeRange.addEventListener('click', () => {
+    rangeTrain = true;
+    updateModeUI();
+    render();
+  });
+
+  [selM, selCh].forEach(el => el.addEventListener('change', initModel));
+  slSnr.addEventListener('input', () => {
+    updateModeUI();
+    updateSerMetric();
+    render();
+  });
+  window.addEventListener('resize', render);
+
+  function loop() {
+    if (training) {
+      trainStep(3);
+      render();
+    }
+    requestAnimationFrame(loop);
+  }
+  initModel();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 15 — Interactive (7,4) Hamming Encoder &amp; Syndrome Decoder</title>
+<style>
+  :root {
+    --navy:#002147; --blue:#003E74; --cyan:#0091D4; --teal:#0F766E;
+    --coral:#C83E2B; --amber:#D97706; --bg:#F8FAFC; --card:#FFFFFF;
+    --border:#D6E0EB; --text:#1A2433; --muted:#5C6B7A;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header {
+    background:linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #005A9C 100%);
+    color:#fff; padding:16px 24px; border-bottom:4px solid var(--cyan);
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  }
+  header h1 { font-size:1.2rem; font-weight:700; }
+  header .sub { font-size:0.84rem; color:#CBE2F2; margin-top:2px; }
+  .badge { background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); padding:4px 11px; border-radius:999px; font-size:0.76rem; font-weight:600; }
+  main { max-width:1380px; margin:0 auto; padding:18px 24px 28px; display:grid; grid-template-columns:1.05fr 0.95fr; gap:18px; }
+  @media (max-width:960px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; box-shadow:0 2px 8px rgba(0,33,71,0.05); margin-bottom:16px; }
+  .card h2 { font-size:0.96rem; color:var(--navy); border-bottom:2px solid #E6EEF6; padding-bottom:6px; margin-bottom:12px; }
+  .bit-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; align-items:center; }
+  .bit-btn {
+    width:58px; height:58px; border-radius:8px; border:2px solid var(--blue);
+    background:#EFF6FF; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace;
+    font-size:1.25rem; font-weight:800; cursor:pointer; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; transition:all 0.14s;
+  }
+  .bit-btn small { font-size:0.65rem; font-weight:700; color:var(--muted); margin-bottom:2px; }
+  .bit-btn.parity { border-color:var(--teal); background:#ECFDF5; }
+  .bit-btn.flipped { border-color:var(--coral); background:#FEF2F0; color:var(--coral); box-shadow:0 0 0 3px rgba(200,62,43,0.2); }
+  .bit-btn.fixed { border-color:var(--teal); background:#D1FAE5; color:#065F46; }
+  .btn-row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .btn { padding:8px 13px; border-radius:7px; border:1px solid var(--blue); background:var(--blue); color:#fff; font-size:0.82rem; font-weight:700; cursor:pointer; }
+  .btn.sec { background:#fff; color:var(--navy); border-color:var(--border); }
+  .btn.warn { background:var(--coral); border-color:var(--coral); }
+  .metrics { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:10px; }
+  .m { background:#F5F9FC; border:1px solid #DCE7F2; border-left:3px solid var(--blue); border-radius:6px; padding:8px 10px; }
+  .m.teal { border-left-color:var(--teal); }
+  .m.coral { border-left-color:var(--coral); }
+  .m .ml { font-size:0.68rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .m .mv { font-size:1.05rem; font-weight:800; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:2px; }
+  .callout { margin-top:12px; padding:11px 12px; border-radius:7px; background:#ECFDF5; border-left:4px solid var(--teal); font-size:0.83rem; color:#0B4F3A; line-height:1.45; }
+  .callout.warn { background:#FEF2F0; border-left-color:var(--coral); color:#7F1D1D; }
+  .callout.amber { background:#FFFBEB; border-left-color:var(--amber); color:#5A3800; }
+  canvas { width:100%; display:block; background:#FCFDFE; border:1px solid #E1EAF2; border-radius:7px; }
+  table { width:100%; border-collapse:collapse; font-size:0.79rem; font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:6px; }
+  th, td { padding:5px 6px; border:1px solid #DCE7F2; text-align:center; }
+  th { background:#EFF6FF; color:var(--navy); }
+  tr.hl { background:#FEF2F0; color:var(--coral); font-weight:800; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>IMPERIAL &middot; ELEC50002 Communications &middot; Lecture 15</h1>
+    <div class="sub">Interactive (7,4) Hamming Encoder, Bit-Flip Channel, Live 3-Circle Venn Parity Check &amp; Syndrome Decoder</div>
+  </div>
+  <div class="badge">Offline HTML5 / Canvas Lab</div>
+</header>
+
+<main>
+  <div>
+    <div class="card">
+      <h2>1. Data Word u = [d<sub>1</sub>, d<sub>2</sub>, d<sub>3</sub>, d<sub>4</sub>] (Click bits to toggle!)</h2>
+      <div class="bit-row" id="dataRow"></div>
+      <div style="font-size:0.8rem;color:var(--muted);">
+        Systematic encoding <b>x = uG</b> computes: <code>p1 = d2&oplus;d3&oplus;d4</code>, <code>p2 = d1&oplus;d3&oplus;d4</code>, <code>p3 = d1&oplus;d2&oplus;d4</code>.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. Channel Noise: Click Any Bit of r = x &oplus; e to Flip It!</h2>
+      <div class="bit-row" id="rxRow"></div>
+      <div class="btn-row">
+        <button class="btn warn" id="btnRand1">Inject Random 1-Bit Error</button>
+        <button class="btn sec" id="btnRand2">Inject 2-Bit Error (Watch Failure!)</button>
+        <button class="btn sec" id="btnClearErr">Clear Channel Errors</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Syndrome Decoder Output (s = r H<sup>T</sup> mod 2)</h2>
+      <div class="bit-row" id="decRow"></div>
+      <div class="metrics">
+        <div class="m"><div class="ml">Syndrome s = [s<sub>1</sub> s<sub>2</sub> s<sub>3</sub>]</div><div class="mv" id="mSyn">0 0 0</div></div>
+        <div class="m coral"><div class="ml">True Flipped Bits</div><div class="mv" id="mErrCnt">0</div></div>
+        <div class="m teal"><div class="ml">Decoded Status</div><div class="mv" id="mStatus">EXACT</div></div>
+      </div>
+      <div class="callout" id="callout"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Live 3-Circle Parity Venn Diagram (Red Circle = Odd Parity Violation!)</h2>
+      <canvas id="cvVenn" height="315"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>Parity-Check Matrix H Columns (Syndrome Lookup Table)</h2>
+      <table>
+        <thead>
+          <tr><th>Bit Pos j</th><th>1 (d<sub>1</sub>)</th><th>2 (d<sub>2</sub>)</th><th>3 (d<sub>3</sub>)</th><th>4 (d<sub>4</sub>)</th><th>5 (p<sub>1</sub>)</th><th>6 (p<sub>2</sub>)</th><th>7 (p<sub>3</sub>)</th></tr>
+        </thead>
+        <tbody id="hTable"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+(function() {
+  // Exact systematic (7,4) Hamming matrices matching Lecture 15 slides!
+  // H rows:
+  // s1 = d2 + d3 + d4 + p1 -> [0, 1, 1, 1, 1, 0, 0]
+  // s2 = d1 + d3 + d4 + p2 -> [1, 0, 1, 1, 0, 1, 0]
+  // s3 = d1 + d2 + d4 + p3 -> [1, 1, 0, 1, 0, 0, 1]
+  const H = [
+    [0, 1, 1, 1, 1, 0, 0],
+    [1, 0, 1, 1, 0, 1, 0],
+    [1, 1, 0, 1, 0, 0, 1]
+  ];
+  const labels = ['d1', 'd2', 'd3', 'd4', 'p1', 'p2', 'p3'];
+
+  let u = [1, 0, 1, 0]; // matches worked example on slide!
+  let err = [0, 0, 1, 0, 0, 0, 0]; // bit 3 flipped by default!
+
+  function encode(uBits) {
+    const [d1, d2, d3, d4] = uBits;
+    return [d1, d2, d3, d4, d2 ^ d3 ^ d4, d1 ^ d3 ^ d4, d1 ^ d2 ^ d4];
+  }
+
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 310));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(260, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function render() {
+    const x = encode(u);
+    const r = x.map((v, i) => v ^ err[i]);
+    const syn = [0, 1, 2].map(row => r.reduce((acc, rv, j) => acc ^ (rv & H[row][j]), 0));
+
+    // Match syndrome to column j of H
+    let matchCol = -1;
+    if (syn[0] || syn[1] || syn[2]) {
+      for (let j = 0; j < 7; j++) {
+        if (H[0][j] === syn[0] && H[1][j] === syn[1] && H[2][j] === syn[2]) { matchCol = j; break; }
+      }
+    }
+    const xhat = r.slice();
+    if (matchCol >= 0) xhat[matchCol] ^= 1;
+    const uhat = xhat.slice(0, 4);
+    const errCnt = err.reduce((a, b) => a + b, 0);
+    const decodedOk = uhat.every((v, i) => v === u[i]);
+
+    // 1. Data row
+    const dRow = document.getElementById('dataRow');
+    dRow.innerHTML = '';
+    u.forEach((v, i) => {
+      const b = document.createElement('button');
+      b.className = 'bit-btn';
+      b.innerHTML = '<small>' + labels[i] + '</small>' + v;
+      b.onclick = () => { u[i] ^= 1; render(); };
+      dRow.appendChild(b);
+    });
+    const sep = document.createElement('span');
+    sep.style.cssText = 'font-weight:800;color:#64748B;margin:0 4px;';
+    sep.textContent = '\u2192 x:';
+    dRow.appendChild(sep);
+    x.slice(4).forEach((v, i) => {
+      const b = document.createElement('div');
+      b.className = 'bit-btn parity';
+      b.style.cursor = 'default';
+      b.innerHTML = '<small>' + labels[4 + i] + '</small>' + v;
+      dRow.appendChild(b);
+    });
+
+    // 2. Received row (clickable to flip channel bit!)
+    const rRow = document.getElementById('rxRow');
+    rRow.innerHTML = '';
+    r.forEach((v, i) => {
+      const b = document.createElement('button');
+      b.className = 'bit-btn' + (i >= 4 ? ' parity' : '') + (err[i] ? ' flipped' : '');
+      b.innerHTML = '<small>r' + (i + 1) + ' (' + labels[i] + ')</small>' + v;
+      b.onclick = () => { err[i] ^= 1; render(); };
+      rRow.appendChild(b);
+    });
+
+    // 3. Decoded row
+    const decRow = document.getElementById('decRow');
+    decRow.innerHTML = '';
+    xhat.forEach((v, i) => {
+      const b = document.createElement('div');
+      b.className = 'bit-btn' + (i === matchCol ? ' fixed' : (i >= 4 ? ' parity' : ''));
+      b.style.cursor = 'default';
+      b.innerHTML = '<small>' + labels[i] + (i === matchCol ? ' *' : '') + '</small>' + v;
+      decRow.appendChild(b);
+    });
+
+    document.getElementById('mSyn').textContent = syn.join(' ');
+    document.getElementById('mErrCnt').textContent = errCnt + (errCnt === 1 ? ' flip' : ' flips');
+    document.getElementById('mStatus').textContent = decodedOk ? 'RECOVERED' : 'MISDECODED';
+
+    const cb = document.getElementById('callout');
+    if (errCnt === 0) {
+      cb.className = 'callout';
+      cb.innerHTML = '<strong>Zero errors (s = [0 0 0]):</strong> All three parity circles have even weight! Valid codeword received intact.';
+    } else if (errCnt === 1) {
+      cb.className = 'callout';
+      cb.innerHTML = '<strong>Single-bit error repaired!</strong> Syndrome <b>s = [' + syn.join(' ') + ']</b> uniquely matches <b>Column ' + (matchCol + 1) + ' (' + labels[matchCol] + ')</b> of H. Flipping bit ' + (matchCol + 1) + ' restores exact data word <b>u = [' + u.join(' ') + ']</b>!';
+    } else if (decodedOk) {
+      cb.className = 'callout amber';
+      cb.innerHTML = '<strong>Multiple errors (' + errCnt + ' flips):</strong> Happened to corrupt parity bits or cancel out, but (7,4) Hamming only guarantees correction of t = 1 error (d<sub>min</sub> = 3)!';
+    } else {
+      cb.className = 'callout warn';
+      cb.innerHTML = '<strong>Decoding failure (' + errCnt + ' errors exceed t = 1)!</strong> Because d<sub>min</sub> = 3, ' + errCnt + ' bit flips push r into the wrong Hamming sphere—syndrome s = [' + syn.join(' ') + '] flips bit ' + (matchCol + 1) + ', producing wrong output [' + uhat.join(' ') + '] instead of [' + u.join(' ') + ']!';
+    }
+
+    // 4. H Matrix Table with highlighted column
+    const ht = document.getElementById('hTable');
+    ht.innerHTML = '';
+    for (let row = 0; row < 3; row++) {
+      const tr = document.createElement('tr');
+      let html = '<th>s<sub>' + (row + 1) + '</sub> = ' + syn[row] + '</th>';
+      for (let j = 0; j < 7; j++) {
+        const st = (j === matchCol) ? 'background:#FEF2F0;color:#C83E2B;font-weight:800;' : '';
+        html += '<td style="' + st + '">' + H[row][j] + '</td>';
+      }
+      tr.innerHTML = html;
+      ht.appendChild(tr);
+    }
+
+    // 5. Draw 3-Circle Venn Diagram
+    const vc = setupCanvas(document.getElementById('cvVenn'));
+    const ctx = vc.ctx, W = vc.w, Hc = vc.h;
+    ctx.clearRect(0, 0, W, Hc);
+    const cx = W / 2, cy = Hc * 0.54, R = Math.min(W, Hc) * 0.30;
+    const centers = [
+      { x: cx, y: cy - R * 0.56, lbl: 'Parity 1 (s1=' + syn[0] + ')', col: syn[0] ? '#C83E2B' : '#003E74', bg: syn[0] ? 'rgba(200,62,43,0.14)' : 'rgba(0,62,116,0.08)' },
+      { x: cx - R * 0.54, y: cy + R * 0.36, lbl: 'Parity 2 (s2=' + syn[1] + ')', col: syn[1] ? '#C83E2B' : '#0F766E', bg: syn[1] ? 'rgba(200,62,43,0.14)' : 'rgba(15,118,110,0.08)' },
+      { x: cx + R * 0.54, y: cy + R * 0.36, lbl: 'Parity 3 (s3=' + syn[2] + ')', col: syn[2] ? '#C83E2B' : '#D97706', bg: syn[2] ? 'rgba(200,62,43,0.14)' : 'rgba(217,119,6,0.08)' }
+    ];
+    centers.forEach(c => {
+      ctx.fillStyle = c.bg; ctx.strokeStyle = c.col; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    });
+
+    // Place the 7 received bits in their exact Venn regions!
+    // p1 (idx 4): only A; p2 (idx 5): only B; p3 (idx 6): only C
+    // d3 (idx 2): A cap B; d2 (idx 1): A cap C; d1 (idx 0): B cap C; d4 (idx 3): A cap B cap C
+    const pos = [
+      { idx:0, x:cx, y:cy + R * 0.65 },          // d1
+      { idx:1, x:cx + R * 0.44, y:cy - R * 0.14 }, // d2
+      { idx:2, x:cx - R * 0.44, y:cy - R * 0.14 }, // d3
+      { idx:3, x:cx, y:cy + R * 0.06 },          // d4
+      { idx:4, x:cx, y:cy - R * 1.05 },          // p1
+      { idx:5, x:cx - R * 0.96, y:cy + R * 0.68 }, // p2
+      { idx:6, x:cx + R * 0.96, y:cy + R * 0.68 }  // p3
+    ];
+    pos.forEach(p => {
+      const isFlipped = err[p.idx] === 1;
+      const isSuspect = matchCol === p.idx;
+      ctx.fillStyle = isSuspect ? '#FEF2F0' : '#FFFFFF';
+      ctx.strokeStyle = isSuspect ? '#C83E2B' : (isFlipped ? '#D97706' : '#002147');
+      ctx.lineWidth = isSuspect ? 2.8 : 1.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 17, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = isSuspect ? '#C83E2B' : '#002147';
+      ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(labels[p.idx] + '=' + r[p.idx], p.x, p.y);
+    });
+
+    ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = centers[0].col; ctx.fillText(centers[0].lbl, cx, 16);
+    ctx.fillStyle = centers[1].col; ctx.fillText(centers[1].lbl, cx - R * 1.05, Hc - 12);
+    ctx.fillStyle = centers[2].col; ctx.fillText(centers[2].lbl, cx + R * 1.05, Hc - 12);
+  }
+
+  document.getElementById('btnRand1').onclick = () => { err.fill(0); err[Math.floor(Math.random() * 7)] = 1; render(); };
+  document.getElementById('btnRand2').onclick = () => {
+    err.fill(0);
+    const a = Math.floor(Math.random() * 7);
+    let b = Math.floor(Math.random() * 7);
+    while (b === a) b = Math.floor(Math.random() * 7);
+    err[a] = 1; err[b] = 1; render();
+  };
+  document.getElementById('btnClearErr').onclick = () => { err.fill(0); render(); };
+  window.addEventListener('resize', render);
+  render();
+})();
+</script>
+</body>
+</html>

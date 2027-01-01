@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC50002 Lecture 14 — Shannon Capacity Plane &amp; BSC/BEC Explorer</title>
+<style>
+  :root {
+    --navy:#002147; --blue:#003E74; --cyan:#0091D4; --teal:#0F766E;
+    --coral:#C83E2B; --amber:#D97706; --bg:#F8FAFC; --card:#FFFFFF;
+    --border:#D6E0EB; --text:#1A2433; --muted:#5C6B7A;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header {
+    background:linear-gradient(120deg, var(--navy) 0%, var(--blue) 70%, #005A9C 100%);
+    color:#fff; padding:16px 24px; border-bottom:4px solid var(--cyan);
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  }
+  header h1 { font-size:1.2rem; font-weight:700; }
+  header .sub { font-size:0.84rem; color:#CBE2F2; margin-top:2px; }
+  .badge { background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); padding:4px 11px; border-radius:999px; font-size:0.76rem; font-weight:600; }
+  main { max-width:1420px; margin:0 auto; padding:18px 24px 28px; display:grid; grid-template-columns:340px 1fr; gap:18px; }
+  @media (max-width:980px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,33,71,0.05); }
+  .card h2 { font-size:0.95rem; color:var(--navy); border-bottom:2px solid #E6EEF6; padding-bottom:6px; margin-bottom:11px; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl-top { display:flex; justify-content:space-between; font-size:0.83rem; font-weight:600; color:var(--navy); margin-bottom:4px; }
+  .ctrl-val { color:var(--cyan); font-family:"SF Mono",Menlo,Consolas,monospace; font-weight:700; }
+  input[type=range] { width:100%; accent-color:var(--blue); cursor:pointer; }
+  .preset-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .pbtn { padding:5px 8px; font-size:0.74rem; font-weight:700; border-radius:5px; border:1px solid #C5D7E8; background:#F1F7FD; color:var(--blue); cursor:pointer; }
+  .pbtn:hover { background:#DCECF9; }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .m { background:#F5F9FC; border:1px solid #DCE7F2; border-left:3px solid var(--blue); border-radius:6px; padding:7px 9px; }
+  .m.teal { border-left-color:var(--teal); }
+  .m.coral { border-left-color:var(--coral); }
+  .m.amber { border-left-color:var(--amber); }
+  .m .ml { font-size:0.69rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .m .mv { font-size:1.0rem; font-weight:800; color:var(--navy); font-family:"SF Mono",Menlo,Consolas,monospace; margin-top:2px; }
+  .callout { margin-top:11px; padding:10px 11px; border-radius:7px; background:#FFFBEB; border-left:4px solid var(--amber); font-size:0.81rem; color:#5A3800; line-height:1.4; }
+  .callout.bad { background:#FEF2F0; border-left-color:var(--coral); color:#7F1D1D; }
+  .callout.good { background:#ECFDF5; border-left-color:var(--teal); color:#0B4F3A; }
+  .viz { display:flex; flex-direction:column; gap:15px; }
+  .viz-2 { display:grid; grid-template-columns:1fr 1fr; gap:15px; }
+  @media (max-width:850px) { .viz-2 { grid-template-columns:1fr; } }
+  canvas { width:100%; display:block; background:#FCFDFE; border:1px solid #E1EAF2; border-radius:7px; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:0.75rem; color:var(--muted); margin-top:6px; font-weight:600; }
+  .sw { width:11px; height:3px; border-radius:2px; display:inline-block; margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>IMPERIAL &middot; ELEC50002 Communications &middot; Lecture 14</h1>
+    <div class="sub">AWGN Shannon--Hartley Capacity, Spectral Efficiency vs. E<sub>b</sub>/N<sub>0</sub> Plane &amp; BSC vs. BEC Explorer</div>
+  </div>
+  <div class="badge">Offline HTML5 / Canvas Lab</div>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Link &amp; Channel Controls</h2>
+    <div class="preset-row">
+      <button class="pbtn" data-p="voyager">Voyager (Power-Limited)</button>
+      <button class="pbtn" data-p="5g">5G NR (100 MHz)</button>
+      <button class="pbtn" data-p="wifi7">Wi-Fi 7 (BW-Limited)</button>
+      <button class="pbtn" data-p="impossible">Above Shannon Limit!</button>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Bandwidth W (MHz)</span><span class="ctrl-val" id="vW">20.0 MHz</span></div>
+      <input type="range" id="slW" min="1" max="160" step="1" value="20">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-top"><span>P / N<sub>0</sub> (dB-Hz)</span><span class="ctrl-val" id="vPN0">85.0 dB-Hz</span></div>
+      <input type="range" id="slPN0" min="60" max="110" step="1" value="85">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-top"><span>Target Bit Rate R (Mbps)</span><span class="ctrl-val" id="vR">60.0 Mbps</span></div>
+      <input type="range" id="slR" min="1" max="400" step="1" value="60">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-top"><span>BSC/BEC Error Prob p or &varepsilon;</span><span class="ctrl-val" id="vP">0.10</span></div>
+      <input type="range" id="slP" min="0.00" max="0.50" step="0.01" value="0.10">
+    </div>
+
+    <div class="metrics">
+      <div class="m teal"><div class="ml">Shannon Capacity C</div><div class="mv" id="mC">-- Mbps</div></div>
+      <div class="m"><div class="ml">Operating E<sub>b</sub>/N<sub>0</sub> = P/(N<sub>0</sub>R)</div><div class="mv" id="mEb">-- dB</div></div>
+      <div class="m amber"><div class="ml">Spectral Eff. &eta; = R/W</div><div class="mv" id="mEta">-- b/s/Hz</div></div>
+      <div class="m coral"><div class="ml">Gap to Shannon Wall</div><div class="mv" id="mGap">-- dB</div></div>
+    </div>
+
+    <div class="callout good" id="callout">
+      <strong>Achievable (R &lt; C):</strong> Reliable communication with P<sub>e</sub> &rarr; 0 is theoretically possible via channel coding!
+    </div>
+  </div>
+
+  <div class="viz">
+    <div class="card">
+      <h2>The Shannon Limit Plane: Spectral Efficiency &eta; = R/W vs. E<sub>b</sub>/N<sub>0</sub> (dB)</h2>
+      <canvas id="cvPlane" height="275"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:#C83E2B"></i>Shannon Boundary &eta; = log<sub>2</sub>(1 + &eta; E<sub>b</sub>/N<sub>0</sub>)</span>
+        <span><i class="sw" style="background:#003E74"></i>Uncoded BPSK/QPSK/16-QAM/64-QAM (P<sub>b</sub>=10<sup>&minus;5</sup>)</span>
+        <span><i class="sw" style="background:#0F766E"></i>Your Operating Point (E<sub>b</sub>/N<sub>0</sub>, R/W)</span>
+      </div>
+    </div>
+    <div class="viz-2">
+      <div class="card">
+        <h2>Capacity C(W) vs. Bandwidth W (Power-Limited Asymptote!)</h2>
+        <canvas id="cvCw" height="220"></canvas>
+      </div>
+      <div class="card">
+        <h2>Discrete Channels: BEC (1&minus;&varepsilon;) vs. BSC (1&minus;h(p))</h2>
+        <canvas id="cvBsc" height="220"></canvas>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function() {
+  const slW = document.getElementById('slW');
+  const slPN0 = document.getElementById('slPN0');
+  const slR = document.getElementById('slR');
+  const slP = document.getElementById('slP');
+
+  function h2(p) {
+    if (p <= 0 || p >= 1) return 0;
+    return -p * Math.log2(p) - (1 - p) * Math.log2(1 - p);
+  }
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!cv.dataset.cssH) {
+      cv.dataset.cssH = String(Math.round(parseFloat(cv.getAttribute('height')) || 220));
+    }
+    const h = parseInt(cv.dataset.cssH, 10);
+    const rect = cv.getBoundingClientRect();
+    const w = Math.max(240, Math.round(rect.width));
+    cv.style.height = h + 'px';
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function render() {
+    const W_MHz = parseFloat(slW.value);
+    const pn0Db = parseFloat(slPN0.value);
+    const R_Mbps = parseFloat(slR.value);
+    const pErr = parseFloat(slP.value);
+
+    const W = W_MHz * 1e6;
+    const PN0 = Math.pow(10, pn0Db / 10);
+    const R = R_Mbps * 1e6;
+    const snr = PN0 / W;
+    const C_Mbps = (W * Math.log2(1 + snr)) / 1e6;
+    const C_inf = (PN0 * Math.LOG2E) / 1e6;
+    const eta = R_Mbps / W_MHz;
+    const ebLin = PN0 / R;
+    const ebDb = 10 * Math.log10(ebLin);
+    const ebMinLin = (Math.pow(2, eta) - 1) / Math.max(1e-6, eta);
+    const ebMinDb = 10 * Math.log10(ebMinLin);
+    const gapDb = ebDb - ebMinDb;
+
+    document.getElementById('vW').textContent = W_MHz.toFixed(0) + ' MHz';
+    document.getElementById('vPN0').textContent = pn0Db.toFixed(0) + ' dB-Hz (SNR=' + (10*Math.log10(snr)).toFixed(1) + ' dB)';
+    document.getElementById('vR').textContent = R_Mbps.toFixed(0) + ' Mbps';
+    document.getElementById('vP').textContent = pErr.toFixed(2);
+
+    document.getElementById('mC').textContent = C_Mbps.toFixed(1) + ' Mbps';
+    document.getElementById('mEb').textContent = ebDb.toFixed(1) + ' dB';
+    document.getElementById('mEta').textContent = eta.toFixed(2) + ' b/s/Hz';
+    document.getElementById('mGap').textContent = (gapDb >= 0 ? '+' : '') + gapDb.toFixed(1) + ' dB';
+
+    const cb = document.getElementById('callout');
+    if (R_Mbps > C_Mbps) {
+      cb.className = 'callout bad';
+      cb.innerHTML = '<strong>IMPOSSIBLE (R = ' + R_Mbps.toFixed(0) + ' &gt; C = ' + C_Mbps.toFixed(1) + ' Mbps)!</strong> Operating point sits in the forbidden red zone above Shannon\'s wall—no code on Earth can achieve P<sub>e</sub> &rarr; 0!';
+    } else if (gapDb < 2.5) {
+      cb.className = 'callout good';
+      cb.innerHTML = '<strong>Near-Shannon Frontier (' + gapDb.toFixed(1) + ' dB margin)!</strong> Achievable using modern 5G LDPC or Polar codes approaching capacity.';
+    } else {
+      cb.className = 'callout good';
+      cb.innerHTML = '<strong>Achievable (R &lt; C):</strong> You have +' + gapDb.toFixed(1) + ' dB margin to the Shannon wall (C<sub>&infin;</sub> ceiling = ' + C_inf.toFixed(0) + ' Mbps).';
+    }
+
+    // 1. Shannon Plane
+    const c1 = setupCanvas(document.getElementById('cvPlane'));
+    const x1 = c1.ctx, W1 = c1.w, H1 = c1.h;
+    x1.clearRect(0, 0, W1, H1);
+    const pL = 44, pR = 16, pT = 16, pB = 28;
+    const pw = W1 - pL - pR, ph = H1 - pT - pB;
+    const xMin = -3, xMax = 20, yMin = 0, yMax = 8;
+    const mx = db => pL + ((Math.max(xMin, Math.min(xMax, db)) - xMin) / (xMax - xMin)) * pw;
+    const my = et => H1 - pB - (Math.max(0, Math.min(yMax, et)) / yMax) * ph;
+
+    // Grid
+    x1.strokeStyle = '#E5EDF5'; x1.lineWidth = 1;
+    [0, 2, 4, 6, 8].forEach(e => {
+      x1.beginPath(); x1.moveTo(pL, my(e)); x1.lineTo(W1 - pR, my(e)); x1.stroke();
+      x1.fillStyle = '#64748B'; x1.font = '10px sans-serif'; x1.textAlign = 'right';
+      x1.fillText(e, pL - 6, my(e) + 3);
+    });
+    [-2, 0, 4, 8, 12, 16, 20].forEach(db => {
+      x1.beginPath(); x1.moveTo(mx(db), pT); x1.lineTo(mx(db), H1 - pB); x1.stroke();
+      x1.fillStyle = '#64748B'; x1.textAlign = 'center';
+      x1.fillText(db + ' dB', mx(db), H1 - 8);
+    });
+
+    // Shaded infeasible region
+    x1.fillStyle = 'rgba(200,62,43,0.10)';
+    x1.beginPath(); x1.moveTo(mx(-3), my(0)); x1.lineTo(mx(-1.59), my(0));
+    for (let i = 1; i <= 120; i++) {
+      const e = (yMax * i) / 120;
+      const db = 10 * Math.log10((Math.pow(2, e) - 1) / e);
+      x1.lineTo(mx(db), my(e));
+    }
+    x1.lineTo(mx(-3), my(yMax)); x1.closePath(); x1.fill();
+
+    // -1.59 dB asymptote
+    x1.strokeStyle = '#C83E2B'; x1.setLineDash([4, 4]); x1.lineWidth = 1.6;
+    x1.beginPath(); x1.moveTo(mx(-1.59), pT); x1.lineTo(mx(-1.59), H1 - pB); x1.stroke();
+    x1.setLineDash([]);
+
+    // Shannon boundary curve
+    x1.strokeStyle = '#C83E2B'; x1.lineWidth = 2.8;
+    x1.beginPath();
+    for (let i = 1; i <= 120; i++) {
+      const e = (yMax * i) / 120;
+      const db = 10 * Math.log10((Math.pow(2, e) - 1) / e);
+      if (i === 1) x1.moveTo(mx(db), my(e)); else x1.lineTo(mx(db), my(e));
+    }
+    x1.stroke();
+
+    // Uncoded QAM markers
+    [[9.6, 1, 'BPSK'], [9.6, 2, 'QPSK'], [13.4, 4, '16-QAM'], [17.2, 6, '64-QAM']].forEach(([db, e, lbl]) => {
+      x1.fillStyle = '#003E74';
+      x1.beginPath(); x1.arc(mx(db), my(e), 4.2, 0, 2 * Math.PI); x1.fill();
+      x1.fillStyle = '#002147'; x1.font = 'bold 10px sans-serif'; x1.textAlign = 'left';
+      x1.fillText(lbl, mx(db) + 6, my(e) + 3);
+    });
+
+    // Live operating point
+    x1.fillStyle = R_Mbps > C_Mbps ? '#C83E2B' : '#0F766E';
+    x1.beginPath(); x1.arc(mx(ebDb), my(eta), 6.5, 0, 2 * Math.PI); x1.fill();
+    x1.strokeStyle = '#fff'; x1.lineWidth = 2; x1.stroke();
+
+    // 2. C(W) vs W
+    const c2 = setupCanvas(document.getElementById('cvCw'));
+    const x2 = c2.ctx, W2 = c2.w, H2 = c2.h;
+    x2.clearRect(0, 0, W2, H2);
+    const pw2 = W2 - pL - pR, ph2 = H2 - pT - pB;
+    const maxC = Math.max(10, C_inf * 1.15);
+    const mx2 = wM => pL + (wM / 160) * pw2;
+    const my2 = cM => H2 - pB - (Math.min(maxC, cM) / maxC) * ph2;
+
+    x2.strokeStyle = '#C83E2B'; x2.setLineDash([5, 3]); x2.lineWidth = 1.6;
+    x2.beginPath(); x2.moveTo(pL, my2(C_inf)); x2.lineTo(W2 - pR, my2(C_inf)); x2.stroke();
+    x2.setLineDash([]);
+    x2.fillStyle = '#C83E2B'; x2.font = 'bold 10px sans-serif'; x2.textAlign = 'right';
+    x2.fillText('Ceiling C\u221E = ' + C_inf.toFixed(0) + ' Mbps', W2 - pR - 4, my2(C_inf) - 5);
+
+    x2.strokeStyle = '#003E74'; x2.lineWidth = 2.4;
+    x2.beginPath();
+    for (let i = 1; i <= 100; i++) {
+      const wM = (160 * i) / 100;
+      const cM = wM * Math.log2(1 + PN0 / (wM * 1e6));
+      if (i === 1) x2.moveTo(mx2(wM), my2(cM)); else x2.lineTo(mx2(wM), my2(cM));
+    }
+    x2.stroke();
+
+    x2.fillStyle = '#0F766E';
+    x2.beginPath(); x2.arc(mx2(W_MHz), my2(C_Mbps), 5.5, 0, 2 * Math.PI); x2.fill();
+    x2.fillStyle = '#64748B'; x2.font = '10px sans-serif'; x2.textAlign = 'center';
+    x2.fillText('Bandwidth W (0 to 160 MHz)', pL + pw2 / 2, H2 - 8);
+
+    // 3. BSC vs BEC
+    const c3 = setupCanvas(document.getElementById('cvBsc'));
+    const x3 = c3.ctx, W3 = c3.w, H3 = c3.h;
+    x3.clearRect(0, 0, W3, H3);
+    const pw3 = W3 - pL - pR, ph3 = H3 - pT - pB;
+    const mx3 = p => pL + (p / 0.5) * pw3;
+    const my3 = v => H3 - pB - v * ph3;
+
+    // BEC = 1 - p
+    x3.strokeStyle = '#0F766E'; x3.lineWidth = 2.4;
+    x3.beginPath(); x3.moveTo(mx3(0), my3(1)); x3.lineTo(mx3(0.5), my3(0.5)); x3.stroke();
+    // BSC = 1 - h(p)
+    x3.strokeStyle = '#003E74'; x3.lineWidth = 2.4;
+    x3.beginPath();
+    for (let i = 0; i <= 100; i++) {
+      const pv = (0.5 * i) / 100;
+      if (i === 0) x3.moveTo(mx3(pv), my3(1 - h2(pv))); else x3.lineTo(mx3(pv), my3(1 - h2(pv)));
+    }
+    x3.stroke();
+
+    // Active p dots
+    const cBec = 1 - pErr, cBsc = 1 - h2(pErr);
+    x3.fillStyle = '#0F766E'; x3.beginPath(); x3.arc(mx3(pErr), my3(cBec), 5, 0, 2 * Math.PI); x3.fill();
+    x3.fillStyle = '#003E74'; x3.beginPath(); x3.arc(mx3(pErr), my3(cBsc), 5, 0, 2 * Math.PI); x3.fill();
+    x3.fillStyle = '#002147'; x3.font = 'bold 10px sans-serif'; x3.textAlign = 'right';
+    x3.fillText('BEC=' + cBec.toFixed(2) + ' vs BSC=' + cBsc.toFixed(2) + ' bits/use', W3 - pR - 4, pT + 12);
+    x3.fillStyle = '#64748B'; x3.font = '10px sans-serif'; x3.textAlign = 'center';
+    x3.fillText('Flip / Erasure Prob p or \u03B5 (0 to 0.5)', pL + pw3 / 2, H3 - 8);
+  }
+
+  document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.p;
+    if (p === 'voyager') { slW.value = 10; slPN0.value = 65; slR.value = 2; }
+    else if (p === '5g') { slW.value = 100; slPN0.value = 92; slR.value = 250; }
+    else if (p === 'wifi7') { slW.value = 40; slPN0.value = 98; slR.value = 260; }
+    else if (p === 'impossible') { slW.value = 20; slPN0.value = 80; slR.value = 180; }
+    render();
+  }));
+  [slW, slPN0, slR, slP].forEach(el => el.addEventListener('input', render));
+  window.addEventListener('resize', render);
+  render();
+})();
+</script>
+</body>
+</html>
